@@ -1,0 +1,117 @@
+.PHONY: help build up down restart logs clean init-db test
+
+help:
+	@echo "Lambda Trading Data Platform - Makefile Commands"
+	@echo ""
+	@echo "Infrastructure:"
+	@echo "  make build       - Build Docker images"
+	@echo "  make up          - Start all services"
+	@echo "  make down        - Stop all services"
+	@echo "  make restart     - Restart all services"
+	@echo "  make logs        - View logs (all services)"
+	@echo "  make clean       - Remove all containers, volumes, and networks"
+	@echo ""
+	@echo "Database:"
+	@echo "  make init-db     - Initialize database schemas"
+	@echo "  make db-shell    - Connect to TimescaleDB shell"
+	@echo ""
+	@echo "Data Collection:"
+	@echo "  make producer-sim     - Start price producer (simulated)"
+	@echo "  make producer-real    - Start price producer (real data)"
+	@echo "  make consumer-price   - Start price consumer"
+	@echo "  make consumer-analytics - Start analytics consumer"
+	@echo "  make collect-historical - Collect historical data"
+	@echo "  make scheduler        - Start job scheduler"
+	@echo ""
+	@echo "Processing:"
+	@echo "  make job-aggregation  - Run daily aggregation"
+	@echo "  make job-indicators   - Calculate technical indicators"
+	@echo "  make job-features     - Build ML features"
+	@echo "  make job-quality      - Run data quality checks"
+	@echo ""
+	@echo "Testing:"
+	@echo "  make test        - Run all tests"
+	@echo "  make test-unit   - Run unit tests"
+	@echo ""
+	@echo "Development:"
+	@echo "  make shell       - Open Python shell in container"
+
+build:
+	docker-compose build
+
+up:
+	docker-compose up -d
+	@echo "Services started. Waiting for services to be ready..."
+	@sleep 10
+	@echo "Access points:"
+	@echo "  - FastAPI:  http://localhost:8000"
+	@echo "  - API Docs: http://localhost:8000/docs"
+	@echo "  - Grafana:  http://localhost:3000 (admin/admin)"
+	@echo "  - MinIO:    http://localhost:9001 (minioadmin/minioadmin)"
+
+down:
+	docker-compose down
+
+restart:
+	docker-compose restart
+
+logs:
+	docker-compose logs -f
+
+clean:
+	docker-compose down -v
+	docker system prune -f
+
+init-db:
+	docker-compose exec fastapi python -m storage.config.storage_config
+	@echo "Database initialized successfully"
+
+db-shell:
+	docker-compose exec timescaledb psql -U postgres -d trading
+
+producer-sim:
+	docker-compose exec fastapi python -m ingestion.streaming.producers.price_producer --simulated
+
+producer-real:
+	docker-compose exec fastapi python -m ingestion.streaming.producers.price_producer
+
+consumer-price:
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.price_consumer
+
+consumer-analytics:
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.analytics_consumer
+
+collect-historical:
+	@echo "Collecting historical data from Alpha Vantage (5 tickers = ~1 minute with delays)"
+	@echo "Note: Free tier allows 5 calls/minute, 25 calls/day"
+	docker-compose exec fastapi python -m ingestion.batch.collectors.historical_data_collector --skip-company-info
+
+collect-historical-full:
+	@echo "Collecting historical data WITH company info (10 API calls for 5 tickers)"
+	@echo "This will take ~2 minutes and use 10 of your 25 daily API calls"
+	docker-compose exec fastapi python -m ingestion.batch.collectors.historical_data_collector
+
+scheduler:
+	docker-compose exec fastapi python -m ingestion.batch.orchestrator.scheduler
+
+job-aggregation:
+	docker-compose exec fastapi python -m processing.batch_layer.jobs.daily_aggregation_job
+
+job-indicators:
+	docker-compose exec fastapi python -m processing.batch_layer.jobs.technical_indicators_job
+
+job-features:
+	docker-compose exec fastapi python -m processing.batch_layer.transformations.feature_builder
+
+job-quality:
+	docker-compose exec fastapi python -m processing.batch_layer.jobs.data_quality_job
+
+test:
+	docker-compose exec fastapi pytest tests/ -v
+
+test-unit:
+	docker-compose exec fastapi pytest tests/unit/ -v
+
+shell:
+	docker-compose exec fastapi python
+

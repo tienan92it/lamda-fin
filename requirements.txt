@@ -1,0 +1,42 @@
+# FastAPI and Web Framework
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.5.0
+pydantic-settings==2.1.0
+
+# Database Drivers
+psycopg2-binary==2.9.9
+sqlalchemy==2.0.23
+
+# Kafka Client
+confluent-kafka==2.3.0
+
+# Data Processing
+pandas==2.1.3
+numpy==1.26.2
+pyarrow==14.0.1
+
+# MinIO/S3 Client
+minio==7.2.0
+boto3==1.29.7
+
+# Data Source APIs
+yfinance==0.2.32
+requests==2.31.0
+websocket-client==1.6.4
+
+# Scheduling
+APScheduler==3.10.4
+
+# Logging and Monitoring
+python-json-logger==2.0.7
+
+# Technical Analysis
+# Note: TA-Lib requires system-level dependencies
+# For Docker, these are handled in the Dockerfile
+# pandas-ta is not strictly required as we implement indicators manually
+
+# Utilities
+python-dotenv==1.0.0
+pytz==2023.3
+

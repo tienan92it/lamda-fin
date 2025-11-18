@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     default_tickers: str = "AAPL,GOOGL,MSFT,AMZN,TSLA"
     price_fetch_interval_seconds: int = 60
     
+    # Crypto Configuration
+    crypto_symbols: str = "BTCUSDT,ETHUSDT,BNBUSDT"
+    binance_base_url: str = "https://data.binance.vision/data"
+    crypto_enabled: bool = True
+    
     # Stream Processing
     stream_window_size_seconds: int = 60
     
@@ -58,6 +63,11 @@ class Settings(BaseSettings):
     def ticker_list(self) -> List[str]:
         """Get list of tickers from comma-separated string."""
         return [ticker.strip() for ticker in self.default_tickers.split(",")]
+    
+    @property
+    def crypto_list(self) -> List[str]:
+        """Get list of crypto symbols from comma-separated string."""
+        return [symbol.strip() for symbol in self.crypto_symbols.split(",")]
     
     class Config:
         env_file = ".env"

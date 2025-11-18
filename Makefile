@@ -20,7 +20,9 @@ help:
 	@echo "  make producer-real    - Start price producer (real data)"
 	@echo "  make consumer-price   - Start price consumer"
 	@echo "  make consumer-analytics - Start analytics consumer"
-	@echo "  make collect-historical - Collect historical data"
+	@echo "  make collect-historical - Collect stock data (Alpha Vantage, 5 API calls)"
+	@echo "  make collect-crypto   - Collect crypto data (Binance, FREE, no limits!)"
+	@echo "  make collect-crypto-intraday - Collect crypto 5m data (last 3 days)"
 	@echo "  make scheduler        - Start job scheduler"
 	@echo ""
 	@echo "Processing:"
@@ -90,6 +92,15 @@ collect-historical-full:
 	@echo "Collecting historical data WITH company info (10 API calls for 5 tickers)"
 	@echo "This will take ~2 minutes and use 10 of your 25 daily API calls"
 	docker-compose exec fastapi python -m ingestion.batch.collectors.historical_data_collector
+
+collect-crypto:
+	@echo "Collecting crypto data from Binance Vision (FREE, no API key needed)"
+	@echo "Default: BTCUSDT 1d interval, last 30 days"
+	docker-compose exec fastapi python -m ingestion.batch.collectors.binance_collector BTCUSDT 1d 30
+
+collect-crypto-intraday:
+	@echo "Collecting crypto intraday data (5-minute klines, last 3 days)"
+	docker-compose exec fastapi python -m ingestion.batch.collectors.crypto_intraday_collector 5m 3
 
 scheduler:
 	docker-compose exec fastapi python -m ingestion.batch.orchestrator.scheduler

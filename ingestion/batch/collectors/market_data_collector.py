@@ -197,7 +197,8 @@ class AlphaVantageCollector:
                 # Update stocks table with overview data
                 company_data = {
                     'ticker': overview.get('Symbol'),
-                    'company_name': overview.get('Name'),
+                    'name': overview.get('Name'),
+                    'asset_type': 'stock',
                     'sector': overview.get('Sector'),
                     'industry': overview.get('Industry'),
                     'market_cap': overview.get('MarketCapitalization', 0),
@@ -207,10 +208,11 @@ class AlphaVantageCollector:
                 
                 # Use :param syntax for SQLAlchemy 2.0
                 query = """
-                INSERT INTO stocks (ticker, company_name, sector, industry, market_cap, country, exchange, updated_at)
-                VALUES (:ticker, :company_name, :sector, :industry, :market_cap, :country, :exchange, NOW())
+                INSERT INTO tickers (ticker, name, asset_type, sector, industry, market_cap, country, exchange, updated_at)
+                VALUES (:ticker, :name, :asset_type, :sector, :industry, :market_cap, :country, :exchange, NOW())
                 ON CONFLICT (ticker) DO UPDATE
-                SET company_name = EXCLUDED.company_name,
+                SET name = EXCLUDED.name,
+                    asset_type = EXCLUDED.asset_type,
                     sector = EXCLUDED.sector,
                     industry = EXCLUDED.industry,
                     market_cap = EXCLUDED.market_cap,

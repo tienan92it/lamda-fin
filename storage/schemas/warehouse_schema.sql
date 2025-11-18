@@ -1,10 +1,11 @@
 -- Data Warehouse Schema for Batch-processed Trading Data
 -- This schema handles aggregated and analytical data from the Batch Layer
 
--- Stocks Master Table - reference data for stocks
-CREATE TABLE IF NOT EXISTS stocks (
-    ticker VARCHAR(10) PRIMARY KEY,
-    company_name VARCHAR(255),
+-- Tickers Master Table - reference data for all tradeable instruments (stocks, crypto, etc.)
+CREATE TABLE IF NOT EXISTS tickers (
+    ticker VARCHAR(20) PRIMARY KEY,
+    name VARCHAR(255),
+    asset_type VARCHAR(50) DEFAULT 'stock',  -- 'stock', 'crypto', 'futures', 'option'
     sector VARCHAR(100),
     industry VARCHAR(100),
     market_cap BIGINT,
@@ -15,8 +16,10 @@ CREATE TABLE IF NOT EXISTS stocks (
 );
 
 -- Create indexes
-CREATE INDEX IF NOT EXISTS idx_stocks_sector ON stocks (sector);
-CREATE INDEX IF NOT EXISTS idx_stocks_industry ON stocks (industry);
+CREATE INDEX IF NOT EXISTS idx_tickers_sector ON tickers (sector);
+CREATE INDEX IF NOT EXISTS idx_tickers_industry ON tickers (industry);
+CREATE INDEX IF NOT EXISTS idx_tickers_asset_type ON tickers (asset_type);
+CREATE INDEX IF NOT EXISTS idx_tickers_exchange ON tickers (exchange);
 
 -- Daily Candles Table - EOD price data
 CREATE TABLE IF NOT EXISTS daily_candles (
@@ -60,7 +63,7 @@ CREATE TABLE IF NOT EXISTS technical_indicators_warehouse (
     adx_14 NUMERIC(8, 4),
     obv BIGINT,
     PRIMARY KEY (date, ticker),
-    FOREIGN KEY (ticker) REFERENCES stocks(ticker)
+    FOREIGN KEY (ticker) REFERENCES tickers(ticker)
 );
 
 -- Create indexes
@@ -69,7 +72,7 @@ CREATE INDEX IF NOT EXISTS idx_tech_indicators_ticker_date
 
 -- Fundamental Data Table - company fundamentals
 CREATE TABLE IF NOT EXISTS fundamentals (
-    ticker VARCHAR(10) NOT NULL,
+    ticker VARCHAR(20) NOT NULL,
     report_date DATE NOT NULL,
     period_type VARCHAR(10),  -- 'Q1', 'Q2', 'Q3', 'Q4', 'FY'
     revenue BIGINT,
@@ -85,7 +88,7 @@ CREATE TABLE IF NOT EXISTS fundamentals (
     return_on_assets NUMERIC(8, 4),
     profit_margin NUMERIC(8, 4),
     PRIMARY KEY (ticker, report_date, period_type),
-    FOREIGN KEY (ticker) REFERENCES stocks(ticker)
+    FOREIGN KEY (ticker) REFERENCES tickers(ticker)
 );
 
 -- Create indexes
@@ -95,12 +98,12 @@ CREATE INDEX IF NOT EXISTS idx_fundamentals_ticker_date
 -- ML Features Table - engineered features for machine learning
 CREATE TABLE IF NOT EXISTS ml_features (
     date DATE NOT NULL,
-    ticker VARCHAR(10) NOT NULL,
+    ticker VARCHAR(20) NOT NULL,
     feature_name VARCHAR(100) NOT NULL,
     feature_value NUMERIC(20, 8),
     feature_type VARCHAR(50),  -- 'technical', 'fundamental', 'sentiment', 'derived'
     PRIMARY KEY (date, ticker, feature_name),
-    FOREIGN KEY (ticker) REFERENCES stocks(ticker)
+    FOREIGN KEY (ticker) REFERENCES tickers(ticker)
 );
 
 -- Create indexes
@@ -125,7 +128,7 @@ CREATE TABLE IF NOT EXISTS backtest_results (
     num_trades INTEGER,
     parameters JSONB,
     created_at TIMESTAMPTZ DEFAULT NOW(),
-    FOREIGN KEY (ticker) REFERENCES stocks(ticker)
+    FOREIGN KEY (ticker) REFERENCES tickers(ticker)
 );
 
 -- Create indexes
@@ -140,7 +143,7 @@ CREATE INDEX IF NOT EXISTS idx_backtest_created
 CREATE TABLE IF NOT EXISTS portfolio_holdings (
     portfolio_id VARCHAR(50) NOT NULL,
     date DATE NOT NULL,
-    ticker VARCHAR(10) NOT NULL,
+    ticker VARCHAR(20) NOT NULL,
     quantity NUMERIC(15, 4),
     average_cost NUMERIC(12, 4),
     current_price NUMERIC(12, 4),
@@ -148,7 +151,7 @@ CREATE TABLE IF NOT EXISTS portfolio_holdings (
     unrealized_pnl NUMERIC(15, 2),
     weight NUMERIC(6, 4),
     PRIMARY KEY (portfolio_id, date, ticker),
-    FOREIGN KEY (ticker) REFERENCES stocks(ticker)
+    FOREIGN KEY (ticker) REFERENCES tickers(ticker)
 );
 
 -- Create indexes
@@ -207,7 +210,7 @@ SELECT
     s.industry
 FROM daily_candles dc
 JOIN technical_indicators_warehouse ti ON dc.date = ti.date AND dc.ticker = ti.ticker
-JOIN stocks s ON dc.ticker = s.ticker
+JOIN tickers s ON dc.ticker = s.ticker
 WHERE dc.date = (SELECT MAX(date) FROM daily_candles WHERE ticker = dc.ticker);
 
 -- Create a view for stock performance summary

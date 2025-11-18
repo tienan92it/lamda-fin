@@ -1,0 +1,422 @@
+"""
+Binance Vision data collector for cryptocurrency futures data.
+Downloads historical kline (candlestick) data from Binance public data repository.
+Source: https://data.binance.vision/
+"""
+
+import requests
+import pandas as pd
+from datetime import datetime, timedelta
+from typing import Optional, List, Dict, Any
+import zipfile
+import io
+import time
+from common.config import settings
+from common.logger import setup_logger
+from common.utils.parquet_utils import parquet_manager
+from common.utils.db_utils import db_manager
+
+logger = setup_logger(__name__)
+
+
+class BinanceDataCollector:
+    """Collects historical cryptocurrency data from Binance Vision."""
+    
+    def __init__(self):
+        """Initialize the Binance collector."""
+        self.base_url = "https://data.binance.vision/data"
+        self.market_type = "futures/um"  # USDT-M Futures
+        self.data_type = "daily/klines"
+        logger.info("Binance data collector initialized")
+    
+    def download_daily_klines(
+        self,
+        symbol: str,
+        interval: str,
+        date: datetime
+    ) -> Optional[pd.DataFrame]:
+        """
+        Download and extract daily kline data for a symbol.
+        
+        Args:
+            symbol: Trading pair symbol (e.g., 'BTCUSDT')
+            interval: Kline interval ('1m', '5m', '1h', '1d', etc.)
+            date: Date to download
+            
+        Returns:
+            DataFrame with kline data or None if failed
+        """
+        date_str = date.strftime('%Y-%m-%d')
+        filename = f"{symbol}-{interval}-{date_str}.zip"
+        
+        # Construct URL
+        url = f"{self.base_url}/{self.market_type}/{self.data_type}/{symbol}/{interval}/{filename}"
+        
+        logger.info(f"Downloading {symbol} klines for {date_str}", extra={
+            'symbol': symbol,
+            'interval': interval,
+            'date': date_str,
+            'url': url
+        })
+        
+        try:
+            # Download the zip file
+            response = requests.get(url, timeout=60)
+            response.raise_for_status()
+            
+            # Extract CSV from zip
+            with zipfile.ZipFile(io.BytesIO(response.content)) as zip_file:
+                # Get the CSV filename (should be the same as zip but with .csv)
+                csv_filename = filename.replace('.zip', '.csv')
+                
+                # Read CSV data (CSV has headers)
+                with zip_file.open(csv_filename) as csv_file:
+                    df = pd.read_csv(csv_file)
+                    
+                    # Binance column mapping (actual header names from file)
+                    column_mapping = {
+                        'open_time': 'open_time',
+                        'open': 'open',
+                        'high': 'high',
+                        'low': 'low',
+                        'close': 'close',
+                        'volume': 'volume',
+                        'close_time': 'close_time',
+                        'quote_volume': 'quote_asset_volume',
+                        'count': 'number_of_trades',
+                        'taker_buy_volume': 'taker_buy_base_asset_volume',
+                        'taker_buy_quote_volume': 'taker_buy_quote_asset_volume',
+                        'ignore': 'ignore'
+                    }
+                    
+                    df.rename(columns=column_mapping, inplace=True)
+                    
+                    # Convert timestamps to datetime (they are in milliseconds)
+                    df['open_time'] = pd.to_datetime(df['open_time'], unit='ms', errors='coerce')
+                    df['close_time'] = pd.to_datetime(df['close_time'], unit='ms', errors='coerce')
+                    
+                    # Add symbol and interval
+                    df['symbol'] = symbol
+                    df['interval'] = interval
+                    
+                    # Convert numeric columns
+                    numeric_cols = ['open', 'high', 'low', 'close', 'volume', 
+                                   'quote_asset_volume', 'taker_buy_base_asset_volume', 
+                                   'taker_buy_quote_asset_volume']
+                    for col in numeric_cols:
+                        df[col] = pd.to_numeric(df[col], errors='coerce')
+                    
+                    df['number_of_trades'] = df['number_of_trades'].astype(int)
+                    
+                    logger.info(f"Downloaded {len(df)} klines for {symbol} on {date_str}")
+                    return df
+                    
+        except requests.exceptions.HTTPError as e:
+            if e.response.status_code == 404:
+                logger.warning(f"No data available for {symbol} on {date_str}")
+            else:
+                logger.error(f"HTTP error downloading {symbol}", extra={
+                    'symbol': symbol,
+                    'date': date_str,
+                    'status_code': e.response.status_code,
+                    'error': str(e)
+                })
+            return None
+            
+        except Exception as e:
+            logger.error(f"Failed to download {symbol} klines", extra={
+                'symbol': symbol,
+                'date': date_str,
+                'error': str(e)
+            })
+            return None
+    
+    def transform_klines_to_candles(
+        self,
+        df: pd.DataFrame,
+        interval: str
+    ) -> pd.DataFrame:
+        """
+        Transform kline data to match our daily_candles schema.
+        
+        Args:
+            df: DataFrame with kline data
+            interval: Time interval
+            
+        Returns:
+            Transformed DataFrame
+        """
+        if df.empty:
+            return pd.DataFrame()
+        
+        # For daily interval, use date; for intraday, use timestamp
+        if interval == '1d':
+            df['date'] = df['open_time'].dt.date
+            df['timestamp'] = df['open_time']
+        else:
+            df['timestamp'] = df['open_time']
+            df['date'] = df['open_time'].dt.date
+        
+        # Rename to match schema
+        df.rename(columns={
+            'symbol': 'ticker',
+            'volume': 'volume'
+        }, inplace=True)
+        
+        # Add adjusted_close (same as close for crypto)
+        df['adjusted_close'] = df['close']
+        df['dividend'] = 0  # No dividends in crypto
+        df['split_coefficient'] = 1  # No splits in crypto
+        
+        return df
+    
+    def save_to_data_lake(
+        self,
+        df: pd.DataFrame,
+        symbol: str,
+        data_type: str = "crypto_klines"
+    ) -> None:
+        """
+        Save kline data to data lake.
+        
+        Args:
+            df: DataFrame with kline data
+            symbol: Trading pair symbol
+            data_type: Type of data
+        """
+        if df.empty:
+            return
+        
+        try:
+            path = parquet_manager.write_dataframe(
+                df=df,
+                ticker=symbol,
+                data_type=data_type,
+                timestamp=datetime.now()
+            )
+            logger.info(f"Saved crypto data to data lake", extra={
+                'symbol': symbol,
+                'data_type': data_type,
+                'path': path,
+                'rows': len(df)
+            })
+        except Exception as e:
+            logger.error(f"Failed to save to data lake", extra={
+                'symbol': symbol,
+                'error': str(e)
+            })
+    
+    def save_daily_to_warehouse(self, df: pd.DataFrame) -> None:
+        """
+        Save daily kline data to warehouse.
+        
+        Args:
+            df: DataFrame with daily kline data
+        """
+        if df.empty:
+            return
+        
+        try:
+            # First ensure the symbol exists in tickers table
+            symbols = df['ticker'].unique()
+            for symbol in symbols:
+                ticker_record = {
+                    'ticker': symbol,
+                    'name': f"{symbol} Futures",
+                    'asset_type': 'crypto',
+                    'sector': 'Cryptocurrency',
+                    'industry': 'Crypto Futures',
+                    'market_cap': 0,
+                    'country': 'Global',
+                    'exchange': 'Binance'
+                }
+                
+                query = """
+                INSERT INTO tickers (ticker, name, asset_type, sector, industry, market_cap, country, exchange, updated_at)
+                VALUES (:ticker, :name, :asset_type, :sector, :industry, :market_cap, :country, :exchange, NOW())
+                ON CONFLICT (ticker) DO UPDATE
+                SET name = EXCLUDED.name,
+                    asset_type = EXCLUDED.asset_type,
+                    sector = EXCLUDED.sector,
+                    industry = EXCLUDED.industry,
+                    exchange = EXCLUDED.exchange,
+                    updated_at = NOW();
+                """
+                db_manager.execute_many(query, [ticker_record])
+            
+            # Prepare records for daily_candles
+            records = []
+            for _, row in df.iterrows():
+                record = {
+                    'date': row['date'],
+                    'ticker': row['ticker'],
+                    'open': float(row['open']),
+                    'high': float(row['high']),
+                    'low': float(row['low']),
+                    'close': float(row['close']),
+                    'adjusted_close': float(row['adjusted_close']),
+                    'volume': int(row['volume']),
+                    'dividend': 0,
+                    'split_coefficient': 1
+                }
+                records.append(record)
+            
+            query = """
+            INSERT INTO daily_candles (date, ticker, open, high, low, close, adjusted_close, volume, dividend, split_coefficient)
+            VALUES (:date, :ticker, :open, :high, :low, :close, :adjusted_close, :volume, :dividend, :split_coefficient)
+            ON CONFLICT (date, ticker) DO UPDATE
+            SET open = EXCLUDED.open,
+                high = EXCLUDED.high,
+                low = EXCLUDED.low,
+                close = EXCLUDED.close,
+                adjusted_close = EXCLUDED.adjusted_close,
+                volume = EXCLUDED.volume;
+            """
+            
+            db_manager.execute_many(query, records)
+            logger.info(f"Saved {len(records)} crypto daily candles to warehouse")
+            
+        except Exception as e:
+            logger.error(f"Failed to save to warehouse", extra={
+                'error': str(e),
+                'records': len(df)
+            })
+    
+    def save_intraday_to_timescaledb(self, df: pd.DataFrame) -> None:
+        """
+        Save intraday kline data to TimescaleDB for real-time queries.
+        
+        Args:
+            df: DataFrame with intraday kline data
+        """
+        if df.empty:
+            return
+        
+        try:
+            records = []
+            for _, row in df.iterrows():
+                record = {
+                    'timestamp': row['timestamp'],
+                    'ticker': row['ticker'],
+                    'open': float(row['open']),
+                    'high': float(row['high']),
+                    'low': float(row['low']),
+                    'close': float(row['close']),
+                    'volume': int(row['volume'])
+                }
+                records.append(record)
+            
+            db_manager.insert_prices_batch(records)
+            logger.info(f"Saved {len(records)} crypto intraday ticks to TimescaleDB")
+            
+        except Exception as e:
+            logger.error(f"Failed to save intraday data", extra={
+                'error': str(e),
+                'records': len(df)
+            })
+    
+    def collect_date_range(
+        self,
+        symbol: str,
+        interval: str,
+        start_date: datetime,
+        end_date: datetime,
+        delay_seconds: float = 0.1
+    ) -> None:
+        """
+        Collect kline data for a date range.
+        
+        Args:
+            symbol: Trading pair symbol
+            interval: Kline interval
+            start_date: Start date
+            end_date: End date
+            delay_seconds: Delay between requests (be nice to Binance servers)
+        """
+        logger.info(f"Starting Binance collection for {symbol}", extra={
+            'symbol': symbol,
+            'interval': interval,
+            'start_date': start_date.date(),
+            'end_date': end_date.date()
+        })
+        
+        current_date = start_date
+        successful = 0
+        failed = 0
+        
+        while current_date <= end_date:
+            try:
+                df = self.download_daily_klines(symbol, interval, current_date)
+                
+                if df is not None and not df.empty:
+                    # Transform data
+                    df = self.transform_klines_to_candles(df, interval)
+                    
+                    # Save to data lake
+                    self.save_to_data_lake(df, symbol, f"binance_{interval}")
+                    
+                    # Save to appropriate storage based on interval
+                    if interval == '1d':
+                        self.save_daily_to_warehouse(df)
+                    else:
+                        # For intraday data, save to TimescaleDB
+                        self.save_intraday_to_timescaledb(df)
+                    
+                    successful += 1
+                else:
+                    failed += 1
+                
+                # Be nice to Binance servers
+                time.sleep(delay_seconds)
+                
+            except Exception as e:
+                failed += 1
+                logger.error(f"Failed to process {current_date}", extra={
+                    'symbol': symbol,
+                    'date': current_date.date(),
+                    'error': str(e)
+                })
+            
+            current_date += timedelta(days=1)
+        
+        logger.info(f"Binance collection completed for {symbol}", extra={
+            'symbol': symbol,
+            'interval': interval,
+            'successful': successful,
+            'failed': failed,
+            'total_days': (end_date - start_date).days + 1
+        })
+    
+    def collect_recent_data(
+        self,
+        symbol: str = "BTCUSDT",
+        interval: str = "1d",
+        days: int = 30
+    ) -> None:
+        """
+        Collect recent data for a symbol.
+        
+        Args:
+            symbol: Trading pair symbol
+            interval: Kline interval
+            days: Number of days to collect
+        """
+        end_date = datetime.now()
+        start_date = end_date - timedelta(days=days)
+        
+        self.collect_date_range(symbol, interval, start_date, end_date)
+
+
+if __name__ == "__main__":
+    import sys
+    
+    # Default: collect last 30 days of BTCUSDT daily data
+    collector = BinanceDataCollector()
+    
+    symbol = sys.argv[1] if len(sys.argv) > 1 else "BTCUSDT"
+    interval = sys.argv[2] if len(sys.argv) > 2 else "1d"
+    days = int(sys.argv[3]) if len(sys.argv) > 3 else 30
+    
+    logger.info(f"Collecting Binance data: {symbol} {interval} for last {days} days")
+    collector.collect_recent_data(symbol, interval, days)
+

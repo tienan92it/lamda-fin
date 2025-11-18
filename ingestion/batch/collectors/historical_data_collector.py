@@ -229,7 +229,7 @@ class HistoricalDataCollector:
                         logger.warning(f"No company info for {ticker}, using defaults")
                         return {
                             'ticker': ticker,
-                            'company_name': ticker,
+                            'name': ticker,
                             'sector': 'Unknown',
                             'industry': 'Unknown',
                             'market_cap': 0,
@@ -243,7 +243,7 @@ class HistoricalDataCollector:
                 
                 company_data = {
                     'ticker': ticker,
-                    'company_name': data.get('Name', ticker),
+                    'name': data.get('Name', ticker),
                     'sector': data.get('Sector', 'Unknown'),
                     'industry': data.get('Industry', 'Unknown'),
                     'market_cap': int(data.get('MarketCapitalization', 0)) if data.get('MarketCapitalization') else 0,
@@ -264,7 +264,7 @@ class HistoricalDataCollector:
                     logger.warning(f"Error collecting company info for {ticker}, using defaults: {error_msg}")
                     return {
                         'ticker': ticker,
-                        'company_name': ticker,
+                        'name': ticker,
                         'sector': 'Unknown',
                         'industry': 'Unknown',
                         'market_cap': 0,
@@ -366,10 +366,10 @@ class HistoricalDataCollector:
         try:
             # Use :param syntax for SQLAlchemy 2.0 with text()
             query = """
-            INSERT INTO stocks (ticker, company_name, sector, industry, market_cap, country, exchange, updated_at)
-            VALUES (:ticker, :company_name, :sector, :industry, :market_cap, :country, :exchange, NOW())
+            INSERT INTO tickers (ticker, name, asset_type, sector, industry, market_cap, country, exchange, updated_at)
+            VALUES (:ticker, :name, 'stock', :sector, :industry, :market_cap, :country, :exchange, NOW())
             ON CONFLICT (ticker) DO UPDATE
-            SET company_name = EXCLUDED.company_name,
+            SET name = EXCLUDED.name,
                 sector = EXCLUDED.sector,
                 industry = EXCLUDED.industry,
                 market_cap = EXCLUDED.market_cap,
@@ -434,17 +434,17 @@ class HistoricalDataCollector:
                 
                 # Ensure ticker exists in stocks table (required for foreign key)
                 if skip_company_info:
-                    # Insert minimal stock record if skipping company info
-                    minimal_stock = {
+                    # Insert minimal ticker record if skipping company info
+                    minimal_ticker = {
                         'ticker': ticker,
-                        'company_name': ticker,
+                        'name': ticker,
                         'sector': 'Unknown',
                         'industry': 'Unknown',
                         'market_cap': 0,
                         'country': 'Unknown',
                         'exchange': 'Unknown'
                     }
-                    self.save_company_info(minimal_stock)
+                    self.save_company_info(minimal_ticker)
                 else:
                     # Collect company info (optional, costs 1 API call)
                     company_info = self.collect_company_info(ticker, skip_on_error=True)

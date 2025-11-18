@@ -1,24 +1,11 @@
 {
   "annotations": {
-    "list": [
-      {
-        "builtIn": 1,
-        "datasource": {
-          "type": "grafana",
-          "uid": "-- Grafana --"
-        },
-        "enable": true,
-        "hide": true,
-        "iconColor": "rgba(0, 211, 255, 1)",
-        "name": "Annotations & Alerts",
-        "type": "dashboard"
-      }
-    ]
+    "list": []
   },
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
-  "id": 1,
+  "id": null,
   "links": [],
   "panels": [
     {
@@ -26,6 +13,7 @@
         "type": "postgres",
         "uid": "P40AE60E18F02DE32"
       },
+      "description": "Current BTCUSDT price with 24h change",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -36,40 +24,40 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
-                "value": 0
+                "color": "blue",
+                "value": null
               },
               {
                 "color": "green",
-                "value": 0
+                "value": 95000
+              },
+              {
+                "color": "red",
+                "value": 105000
               }
             ]
           },
-          "unit": "percent"
-        },
-        "overrides": []
+          "unit": "currencyUSD"
+        }
       },
       "gridPos": {
-        "h": 3,
-        "w": 24,
+        "h": 6,
+        "w": 6,
         "x": 0,
         "y": 0
       },
-      "id": 10,
+      "id": 1,
       "options": {
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "area",
         "justifyMode": "center",
         "orientation": "auto",
-        "percentChangeColorMode": "standard",
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": true
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
         },
-        "showPercentChange": false,
+        "showPercentChange": true,
         "textMode": "value_and_name",
         "wideLayout": true
       },
@@ -83,11 +71,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH latest_prices AS (\n  SELECT DISTINCT ON (ticker)\n    ticker,\n    close as current_price,\n    open as open_price\n  FROM price_ticks\n  ORDER BY ticker, timestamp DESC\n)\nSELECT\n  ticker,\n  ROUND(((current_price - open_price) / NULLIF(open_price, 0) * 100)::numeric, 2) AS value\nFROM latest_prices\nORDER BY ticker",
+          "rawSql": "SELECT \n  'BTCUSDT' as ticker,\n  close as value\nFROM daily_candles\nWHERE ticker = 'BTCUSDT'\nORDER BY date DESC\nLIMIT 1",
           "refId": "A"
         }
       ],
-      "title": "% Change",
+      "title": "BTC/USDT Price",
       "type": "stat"
     },
     {
@@ -95,6 +83,272 @@
         "type": "postgres",
         "uid": "P40AE60E18F02DE32"
       },
+      "description": "24h volume",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "pluginVersion": "12.2.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "P40AE60E18F02DE32"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT \n  '24h Volume' as metric,\n  volume as value\nFROM daily_candles\nWHERE ticker = 'BTCUSDT'\nORDER BY date DESC\nLIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "title": "24h Volume",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "P40AE60E18F02DE32"
+      },
+      "description": "RSI Indicator",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "max": 100,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 30
+              },
+              {
+                "color": "yellow",
+                "value": 50
+              },
+              {
+                "color": "green",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 85
+              }
+            ]
+          }
+        }
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "id": 3,
+      "options": {
+        "minVizHeight": 75,
+        "minVizWidth": 75,
+        "orientation": "auto",
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "sizing": "auto"
+      },
+      "pluginVersion": "12.2.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "P40AE60E18F02DE32"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT\n  'RSI' as metric,\n  rsi_14 as value\nFROM technical_indicators_warehouse\nWHERE ticker = 'BTCUSDT'\n  AND rsi_14 IS NOT NULL\nORDER BY date DESC\nLIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "title": "RSI-14",
+      "type": "gauge"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "P40AE60E18F02DE32"
+      },
+      "description": "Volume imbalance (positive = buying, negative = selling)",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": -20000
+              },
+              {
+                "color": "yellow",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 5000
+              }
+            ]
+          },
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "id": 4,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "pluginVersion": "12.2.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "P40AE60E18F02DE32"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT \n  'Volume Delta' as metric,\n  volume_delta as value\nFROM daily_candles\nWHERE ticker = 'BTCUSDT'\nORDER BY date DESC\nLIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "title": "Volume Delta",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "P40AE60E18F02DE32"
+      },
+      "description": "Daily candlestick chart with 30-day history",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "hideFrom": {
+              "tooltip": false,
+              "viz": false,
+              "legend": false
+            }
+          }
+        }
+      },
+      "gridPos": {
+        "h": 16,
+        "w": 18,
+        "x": 0,
+        "y": 6
+      },
+      "id": 10,
+      "options": {
+        "candleStyle": "candles",
+        "colorStrategy": "close-close",
+        "colors": {
+          "down": "red",
+          "up": "green"
+        },
+        "includeAllFields": false,
+        "legend": {
+          "calcs": ["last", "min", "max"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "mode": "candles+volume"
+      },
+      "pluginVersion": "12.2.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "P40AE60E18F02DE32"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT\n  date::timestamp as time,\n  'BTCUSDT' as ticker,\n  open,\n  high,\n  low,\n  close,\n  volume\nFROM daily_candles\nWHERE ticker = 'BTCUSDT'\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nORDER BY date",
+          "refId": "A"
+        }
+      ],
+      "title": "BTCUSDT - Daily Candlestick (30 Days)",
+      "type": "candlestick"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "P40AE60E18F02DE32"
+      },
+      "description": "Price with SMA overlays",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -103,13 +357,137 @@
           "custom": {
             "axisBorderShow": false,
             "axisCenteredZero": false,
-            "axisColorMode": "series",
-            "axisLabel": "",
+            "axisColorMode": "text",
+            "axisLabel": "Price (USD)",
             "axisPlacement": "auto",
             "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "bars",
+            "drawStyle": "line",
             "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Price"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SMA 20"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SMA 50"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 16,
+        "w": 6,
+        "x": 18,
+        "y": 6
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "calcs": ["last", "mean"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "P40AE60E18F02DE32"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT\n  date::timestamp as time,\n  'Price' as metric,\n  close as value\nFROM daily_candles\nWHERE ticker = 'BTCUSDT'\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nUNION ALL\nSELECT\n  date::timestamp as time,\n  'SMA 20' as metric,\n  sma_20 as value\nFROM technical_indicators_warehouse\nWHERE ticker = 'BTCUSDT'\n  AND sma_20 IS NOT NULL\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nUNION ALL\nSELECT\n  date::timestamp as time,\n  'SMA 50' as metric,\n  sma_50 as value\nFROM technical_indicators_warehouse\nWHERE ticker = 'BTCUSDT'\n  AND sma_50 IS NOT NULL\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Price with Moving Averages",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "P40AE60E18F02DE32"
+      },
+      "description": "Buy volume (green) vs Sell volume (red) shows order flow",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": true,
+            "axisColorMode": "text",
+            "axisLabel": "Volume",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 90,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -123,64 +501,67 @@
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
-            "showValues": false,
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
+            "showPoints": "never",
+            "spanNulls": false
           },
-          "fieldMinMax": false,
           "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Buy Volume"
+            },
+            "properties": [
               {
-                "color": "green",
-                "value": 0
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sell Volume"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
               },
               {
-                "color": "red",
-                "value": 80
+                "id": "custom.transform",
+                "value": "negative-Y"
               }
             ]
           }
-        },
-        "overrides": []
+        ]
       },
       "gridPos": {
-        "h": 9,
-        "w": 24,
+        "h": 10,
+        "w": 12,
         "x": 0,
-        "y": 3
+        "y": 22
       },
-      "id": 1,
+      "id": 12,
       "options": {
-        "candleStyle": "candles",
-        "colorStrategy": "close-close",
-        "colors": {
-          "down": "red",
-          "up": "green"
-        },
-        "includeAllFields": false,
         "legend": {
-          "calcs": [],
-          "displayMode": "list",
+          "calcs": ["sum", "mean"],
+          "displayMode": "table",
           "placement": "bottom",
-          "showLegend": false
+          "showLegend": true
         },
-        "mode": "candles+volume",
         "tooltip": {
-          "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi"
         }
       },
-      "pluginVersion": "12.2.1",
       "targets": [
         {
           "datasource": {
@@ -190,35 +571,299 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  bucket as time,\n  ticker,\n  open,\n  high,\n  low,\n  close,\n  volume\nFROM price_1min\nWHERE $__timeFilter(bucket)\nORDER BY bucket",
-          "refId": "A",
-          "sql": {
-            "columns": [
-              {
-                "parameters": [],
-                "type": "function"
-              }
-            ],
-            "groupBy": [
-              {
-                "property": {
-                  "type": "string"
-                },
-                "type": "groupBy"
-              }
-            ],
-            "limit": 50
-          }
+          "rawSql": "SELECT\n  date::timestamp as time,\n  'Buy Volume' as metric,\n  buy_volume as value\nFROM daily_candles\nWHERE ticker = 'BTCUSDT'\n  AND buy_volume > 0\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nUNION ALL\nSELECT\n  date::timestamp as time,\n  'Sell Volume' as metric,\n  sell_volume as value\nFROM daily_candles\nWHERE ticker = 'BTCUSDT'\n  AND sell_volume > 0\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nORDER BY time",
+          "refId": "A"
         }
       ],
-      "title": "Candlestick Chart - 1 Minute (All Tickers)",
-      "type": "candlestick"
+      "title": "Buy vs Sell Volume (Order Flow)",
+      "type": "timeseries"
     },
     {
       "datasource": {
         "type": "postgres",
         "uid": "P40AE60E18F02DE32"
       },
+      "description": "Net order flow (positive = buying pressure, negative = selling pressure)",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": true,
+            "axisColorMode": "text",
+            "axisLabel": "Volume Delta",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 100,
+            "gradientMode": "scheme",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": -50000
+              },
+              {
+                "color": "yellow",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 22
+      },
+      "id": 13,
+      "options": {
+        "legend": {
+          "calcs": ["sum", "mean"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "P40AE60E18F02DE32"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT\n  date::timestamp as time,\n  'Volume Delta' as metric,\n  volume_delta as value\nFROM daily_candles\nWHERE ticker = 'BTCUSDT'\n  AND volume_delta != 0\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Volume Delta (Net Order Flow)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "P40AE60E18F02DE32"
+      },
+      "description": "MACD indicator for trend analysis",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": true,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Histogram"
+            },
+            "properties": [
+              {
+                "id": "custom.drawStyle",
+                "value": "bars"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 80
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "id": 14,
+      "options": {
+        "legend": {
+          "calcs": ["last"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "P40AE60E18F02DE32"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT\n  date::timestamp as time,\n  'MACD' as metric,\n  macd as value\nFROM technical_indicators_warehouse\nWHERE ticker = 'BTCUSDT'\n  AND macd IS NOT NULL\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nUNION ALL\nSELECT\n  date::timestamp as time,\n  'Signal' as metric,\n  macd_signal as value\nFROM technical_indicators_warehouse\nWHERE ticker = 'BTCUSDT'\n  AND macd_signal IS NOT NULL\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nUNION ALL\nSELECT\n  date::timestamp as time,\n  'Histogram' as metric,\n  macd_histogram as value\nFROM technical_indicators_warehouse\nWHERE ticker = 'BTCUSDT'\n  AND macd_histogram IS NOT NULL\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "MACD Indicator",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "P40AE60E18F02DE32"
+      },
+      "description": "Bollinger Bands with price",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "currencyUSD"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/Upper|Lower/"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "dash": [10, 10],
+                  "fill": "dash"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "semi-dark-red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "id": 15,
+      "options": {
+        "legend": {
+          "calcs": ["last"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "P40AE60E18F02DE32"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT\n  date::timestamp as time,\n  'Price' as metric,\n  close as value\nFROM daily_candles\nWHERE ticker = 'BTCUSDT'\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nUNION ALL\nSELECT\n  date::timestamp as time,\n  'Upper Band' as metric,\n  bollinger_upper as value\nFROM technical_indicators_warehouse\nWHERE ticker = 'BTCUSDT'\n  AND bollinger_upper IS NOT NULL\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nUNION ALL\nSELECT\n  date::timestamp as time,\n  'Middle Band' as metric,\n  bollinger_middle as value\nFROM technical_indicators_warehouse\nWHERE ticker = 'BTCUSDT'\n  AND bollinger_middle IS NOT NULL\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nUNION ALL\nSELECT\n  date::timestamp as time,\n  'Lower Band' as metric,\n  bollinger_lower as value\nFROM technical_indicators_warehouse\nWHERE ticker = 'BTCUSDT'\n  AND bollinger_lower IS NOT NULL\n  AND date >= CURRENT_DATE - INTERVAL '30 days'\nORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Bollinger Bands",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "P40AE60E18F02DE32"
+      },
+      "description": "Daily statistics and metrics",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -226,39 +871,111 @@
             "cellOptions": {
               "type": "auto"
             },
-            "footer": {
-              "reducers": []
-            },
             "inspect": false
           },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Volume Delta"
+            },
+            "properties": [
               {
-                "color": "green",
-                "value": 0
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
               },
               {
-                "color": "red",
-                "value": 80
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": -10000
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0
+                    },
+                    {
+                      "color": "green",
+                      "value": 1000
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RSI"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": 0
+                    },
+                    {
+                      "color": "green",
+                      "value": 30
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 50
+                    },
+                    {
+                      "color": "green",
+                      "value": 70
+                    },
+                    {
+                      "color": "red",
+                      "value": 85
+                    }
+                  ]
+                }
               }
             ]
           }
-        },
-        "overrides": []
+        ]
       },
       "gridPos": {
-        "h": 8,
+        "h": 10,
         "w": 24,
         "x": 0,
-        "y": 12
+        "y": 40
       },
-      "id": 8,
+      "id": 20,
       "options": {
         "cellHeight": "sm",
-        "frameIndex": 0,
-        "showHeader": true
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": ["sum"],
+          "show": false
+        },
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Date"
+          }
+        ]
       },
       "pluginVersion": "12.2.1",
       "targets": [
@@ -270,39 +987,29 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH latest_data AS (\n  SELECT DISTINCT ON (ticker)\n    ticker,\n    timestamp,\n    open,\n    high,\n    low,\n    close,\n    volume\n  FROM price_ticks\n  ORDER BY ticker, timestamp DESC\n),\nindicators AS (\n  SELECT DISTINCT ON (ticker, indicator_name)\n    ticker,\n    indicator_name,\n    ROUND(value::numeric, 2) as indicator_value\n  FROM technical_indicators\n  ORDER BY ticker, indicator_name, timestamp DESC\n)\nSELECT\n  ld.ticker,\n  TO_CHAR(ld.timestamp, 'HH24:MI:SS') as \"Last Update\",\n  ROUND(ld.close::numeric, 2) as \"Price\",\n  ROUND(ld.high::numeric, 2) as \"High\",\n  ROUND(ld.low::numeric, 2) as \"Low\",\n  ld.volume as \"Volume\",\n  MAX(CASE WHEN i.indicator_name = 'vwap_1min' THEN i.indicator_value END) as \"VWAP\",\n  MAX(CASE WHEN i.indicator_name = 'sma_1min' THEN i.indicator_value END) as \"SMA\",\n  MAX(CASE WHEN i.indicator_name = 'ema_1min' THEN i.indicator_value END) as \"EMA\"\nFROM latest_data ld\nLEFT JOIN indicators i ON ld.ticker = i.ticker\nGROUP BY ld.ticker, ld.timestamp, ld.close, ld.high, ld.low, ld.volume\nORDER BY ld.ticker",
+          "rawSql": "SELECT\n  TO_CHAR(dc.date, 'YYYY-MM-DD') as \"Date\",\n  ROUND(dc.open::numeric, 2) as \"Open\",\n  ROUND(dc.high::numeric, 2) as \"High\",\n  ROUND(dc.low::numeric, 2) as \"Low\",\n  ROUND(dc.close::numeric, 2) as \"Close\",\n  dc.volume as \"Volume\",\n  dc.buy_volume as \"Buy Volume\",\n  dc.sell_volume as \"Sell Volume\",\n  dc.volume_delta as \"Volume Delta\",\n  dc.trade_count as \"Trades\",\n  ROUND(ti.sma_20::numeric, 2) as \"SMA 20\",\n  ROUND(ti.rsi_14::numeric, 2) as \"RSI\",\n  ROUND(ti.macd::numeric, 2) as \"MACD\"\nFROM daily_candles dc\nLEFT JOIN technical_indicators_warehouse ti ON dc.date = ti.date AND dc.ticker = ti.ticker\nWHERE dc.ticker = 'BTCUSDT'\n  AND dc.date >= CURRENT_DATE - INTERVAL '30 days'\nORDER BY dc.date DESC\nLIMIT 30",
           "refId": "A"
         }
       ],
-      "title": "Market Summary Table",
+      "title": "BTCUSDT - Daily Data Table",
       "type": "table"
     }
   ],
-  "preload": false,
   "refresh": "5s",
   "schemaVersion": 42,
-  "tags": [
-    "trading",
-    "real-time"
-  ],
+  "tags": ["crypto", "btcusdt", "orderflow"],
   "templating": {
     "list": []
   },
   "time": {
-    "from": "now-1h",
+    "from": "now-30d",
     "to": "now"
   },
   "timepicker": {
-    "refresh_intervals": [
-      "5s",
-      "10s",
-      "30s",
-      "1m",
-      "5m"
-    ]
+    "refresh_intervals": ["5s", "10s", "30s", "1m", "5m"]
   },
   "timezone": "browser",
-  "title": "Lambda Trading Platform - Real-time Dashboard",
+  "title": "BTCUSDT Trading Dashboard",
   "uid": "trading-dashboard",
-  "version": 8
+  "version": 0
 }

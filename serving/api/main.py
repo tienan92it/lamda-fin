@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
 from common.logger import setup_logger
 from common.config import settings
-from serving.api.routers import price_router, indicators_router, features_router
+from serving.api.routers import price_router, indicators_router, features_router, trades_router
 from serving.api.models.response_models import HealthResponse
 
 logger = setup_logger(__name__)
@@ -37,6 +37,7 @@ app.add_middleware(
 app.include_router(price_router.router, prefix="/api/v1")
 app.include_router(indicators_router.router, prefix="/api/v1")
 app.include_router(features_router.router, prefix="/api/v1")
+app.include_router(trades_router.router, prefix="/api/v1")
 
 
 @app.get("/", tags=["root"])
@@ -51,7 +52,10 @@ async def root():
             "health": "/health",
             "prices": "/api/v1/prices",
             "indicators": "/api/v1/indicators",
-            "features": "/api/v1/features"
+            "features": "/api/v1/features",
+            "trades": "/api/v1/trades",
+            "orderflow": "/api/v1/trades/{ticker}/orderflow",
+            "orderbook": "/api/v1/trades/{ticker}/orderbook"
         }
     }
 

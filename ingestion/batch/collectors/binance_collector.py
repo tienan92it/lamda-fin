@@ -168,6 +168,12 @@ class BinanceDataCollector:
         df['dividend'] = 0  # No dividends in crypto
         df['split_coefficient'] = 1  # No splits in crypto
         
+        # Extract buy/sell volume from Binance data
+        df['buy_volume'] = df['taker_buy_base_asset_volume'].fillna(0).astype(int)
+        df['sell_volume'] = (df['volume'] - df['taker_buy_base_asset_volume']).fillna(0).astype(int)
+        df['volume_delta'] = df['buy_volume'] - df['sell_volume']
+        df['trade_count'] = df['number_of_trades'].fillna(0).astype(int)
+        
         return df
     
     def save_to_data_lake(
@@ -244,7 +250,7 @@ class BinanceDataCollector:
                 """
                 db_manager.execute_many(query, [ticker_record])
             
-            # Prepare records for daily_candles
+            # Prepare records for daily_candles with buy/sell volume
             records = []
             for _, row in df.iterrows():
                 record = {
@@ -257,20 +263,30 @@ class BinanceDataCollector:
                     'adjusted_close': float(row['adjusted_close']),
                     'volume': int(row['volume']),
                     'dividend': 0,
-                    'split_coefficient': 1
+                    'split_coefficient': 1,
+                    'buy_volume': int(row['buy_volume']),
+                    'sell_volume': int(row['sell_volume']),
+                    'volume_delta': int(row['volume_delta']),
+                    'trade_count': int(row['trade_count'])
                 }
                 records.append(record)
             
             query = """
-            INSERT INTO daily_candles (date, ticker, open, high, low, close, adjusted_close, volume, dividend, split_coefficient)
-            VALUES (:date, :ticker, :open, :high, :low, :close, :adjusted_close, :volume, :dividend, :split_coefficient)
+            INSERT INTO daily_candles (date, ticker, open, high, low, close, adjusted_close, volume, 
+                                       dividend, split_coefficient, buy_volume, sell_volume, volume_delta, trade_count)
+            VALUES (:date, :ticker, :open, :high, :low, :close, :adjusted_close, :volume, 
+                    :dividend, :split_coefficient, :buy_volume, :sell_volume, :volume_delta, :trade_count)
             ON CONFLICT (date, ticker) DO UPDATE
             SET open = EXCLUDED.open,
                 high = EXCLUDED.high,
                 low = EXCLUDED.low,
                 close = EXCLUDED.close,
                 adjusted_close = EXCLUDED.adjusted_close,
-                volume = EXCLUDED.volume;
+                volume = EXCLUDED.volume,
+                buy_volume = EXCLUDED.buy_volume,
+                sell_volume = EXCLUDED.sell_volume,
+                volume_delta = EXCLUDED.volume_delta,
+                trade_count = EXCLUDED.trade_count;
             """
             
             db_manager.execute_many(query, records)

@@ -18,8 +18,12 @@ help:
 	@echo "Data Collection:"
 	@echo "  make producer-sim     - Start price producer (simulated)"
 	@echo "  make producer-real    - Start price producer (real data)"
+	@echo "  make producer-trades  - Start Binance trades stream (WebSocket)"
+	@echo "  make producer-orderbook - Start Binance order book stream (WebSocket)"
 	@echo "  make consumer-price   - Start price consumer"
 	@echo "  make consumer-analytics - Start analytics consumer"
+	@echo "  make consumer-trades  - Start trades consumer (order flow)"
+	@echo "  make consumer-orderbook - Start order book consumer"
 	@echo "  make collect-historical - Collect stock data (Alpha Vantage, 5 API calls)"
 	@echo "  make collect-crypto   - Collect crypto data (Binance, FREE, no limits!)"
 	@echo "  make collect-crypto-intraday - Collect crypto 5m data (last 3 days)"
@@ -83,6 +87,22 @@ consumer-price:
 consumer-analytics:
 	docker-compose exec fastapi python -m processing.speed_layer.consumers.analytics_consumer
 
+consumer-trades:
+	@echo "Starting trades consumer (processes real-time trade executions)"
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.trades_consumer
+
+consumer-orderbook:
+	@echo "Starting order book consumer (processes market depth updates)"
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.orderbook_consumer
+
+producer-trades:
+	@echo "Starting Binance trades producer (WebSocket stream)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.trades_producer BTCUSDT
+
+producer-orderbook:
+	@echo "Starting Binance order book producer (WebSocket stream, 20 levels)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.orderbook_producer BTCUSDT 20
+
 collect-historical:
 	@echo "Collecting historical data from Alpha Vantage (5 tickers = ~1 minute with delays)"
 	@echo "Note: Free tier allows 5 calls/minute, 25 calls/day"
@@ -125,4 +145,13 @@ test-unit:
 
 shell:
 	docker-compose exec fastapi python
+
+# Crypto Real-time Streaming
+stream-crypto-all:
+	@echo "Starting all crypto streams for BTCUSDT (4 terminals needed)"
+	@echo "Run these in separate terminals:"
+	@echo "  Terminal 1: make producer-trades"
+	@echo "  Terminal 2: make producer-orderbook"
+	@echo "  Terminal 3: make consumer-trades"
+	@echo "  Terminal 4: make consumer-orderbook"
 

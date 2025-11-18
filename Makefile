@@ -17,10 +17,10 @@ help:
 	@echo ""
 	@echo "Data Collection:"
 	@echo "  make producer-sim     - Start price producer (simulated)"
-	@echo "  make producer-real    - Start price producer (real data)"
+	@echo "  make producer-binance - Start Binance LIVE price (WebSocket, BTCUSDT)"
 	@echo "  make producer-trades  - Start Binance trades stream (WebSocket)"
 	@echo "  make producer-orderbook - Start Binance order book stream (WebSocket)"
-	@echo "  make consumer-price   - Start price consumer"
+	@echo "  make consumer-price   - Start price consumer (all sources)"
 	@echo "  make consumer-analytics - Start analytics consumer"
 	@echo "  make consumer-trades  - Start trades consumer (order flow)"
 	@echo "  make consumer-orderbook - Start order book consumer"
@@ -102,6 +102,11 @@ producer-trades:
 producer-orderbook:
 	@echo "Starting Binance order book producer (WebSocket stream, 20 levels)"
 	docker-compose exec fastapi python -m ingestion.streaming.producers.orderbook_producer BTCUSDT 20
+
+producer-binance:
+	@echo "Starting Binance LIVE price producer (WebSocket 1m klines)"
+	@echo "This replaces simulated data with real BTCUSDT prices from Binance Futures"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_price_producer BTCUSDT 1m
 
 collect-historical:
 	@echo "Collecting historical data from Alpha Vantage (5 tickers = ~1 minute with delays)"

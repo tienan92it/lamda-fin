@@ -57,6 +57,10 @@ class PriceConsumer:
             except (ValueError, AttributeError):
                 timestamp = datetime.now()
             
+            # Extract buy/sell volume if available (from Binance kline stream)
+            buy_volume = value.get('buy_volume', 0)
+            sell_volume = value.get('sell_volume', 0)
+            
             # Process with VWAP processor
             vwap = self.vwap_processor.process(ticker, price, volume, timestamp)
             
@@ -74,7 +78,9 @@ class PriceConsumer:
                 vwap=vwap,
                 sma=ma_results.get('sma'),
                 ema=ma_results.get('ema'),
-                anomaly=anomaly_results
+                anomaly=anomaly_results,
+                buy_volume=buy_volume,
+                sell_volume=sell_volume
             )
             
             logger.debug(f"Processed price message", extra={
@@ -101,7 +107,9 @@ class PriceConsumer:
         vwap: float,
         sma: float,
         ema: float,
-        anomaly: Dict[str, Any]
+        anomaly: Dict[str, Any],
+        buy_volume: int = 0,
+        sell_volume: int = 0
     ) -> None:
         """
         Save processed data to TimescaleDB.
@@ -114,9 +122,11 @@ class PriceConsumer:
             sma: Simple moving average
             ema: Exponential moving average
             anomaly: Anomaly detection results
+            buy_volume: Buy volume (from Binance klines)
+            sell_volume: Sell volume (from Binance klines)
         """
         try:
-            # Save price tick
+            # Save price tick with buy/sell volume
             price_record = [{
                 'timestamp': timestamp,
                 'ticker': ticker,
@@ -124,7 +134,9 @@ class PriceConsumer:
                 'high': price_data.get('high'),
                 'low': price_data.get('low'),
                 'close': price_data.get('close'),
-                'volume': price_data.get('volume')
+                'volume': price_data.get('volume'),
+                'buy_volume': buy_volume,
+                'sell_volume': sell_volume
             }]
             db_manager.insert_prices_batch(price_record)
             

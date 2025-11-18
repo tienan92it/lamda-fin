@@ -102,14 +102,16 @@ class TimescaleDBManager(DatabaseManager):
         
         # Use :param syntax for SQLAlchemy 2.0
         query = """
-        INSERT INTO price_ticks (timestamp, ticker, open, high, low, close, volume)
-        VALUES (:timestamp, :ticker, :open, :high, :low, :close, :volume)
+        INSERT INTO price_ticks (timestamp, ticker, open, high, low, close, volume, buy_volume, sell_volume)
+        VALUES (:timestamp, :ticker, :open, :high, :low, :close, :volume, :buy_volume, :sell_volume)
         ON CONFLICT (timestamp, ticker) DO UPDATE
         SET open = EXCLUDED.open,
             high = EXCLUDED.high,
             low = EXCLUDED.low,
             close = EXCLUDED.close,
-            volume = EXCLUDED.volume;
+            volume = EXCLUDED.volume,
+            buy_volume = EXCLUDED.buy_volume,
+            sell_volume = EXCLUDED.sell_volume;
         """
         
         try:

@@ -1,41 +1,61 @@
 version: '3.8'
 
 services:
-  zookeeper:
-    image: confluentinc/cp-zookeeper:7.5.0
-    hostname: zookeeper
-    container_name: zookeeper
+  kafka-controller:
+    image: confluentinc/cp-kafka:8.1.0
+    hostname: kafka-controller
+    container_name: kafka-controller
     ports:
-      - "2181:2181"
+      - "9093:9093"
     environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
+      KAFKA_PROCESS_ROLES: controller
+      KAFKA_NODE_ID: 3000
+      KAFKA_LISTENERS: CONTROLLER://0.0.0.0:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_BOOTSTRAP_SERVERS: kafka-controller:9093
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 3000@kafka-controller:9093
+      KAFKA_CLUSTER_ID: ${KAFKA_CLUSTER_ID:-local-kraft-cluster}
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-local-kraft-cluster}
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-controller-data:/var/lib/kafka/data
     networks:
       - lambda-network
 
   kafka:
-    image: confluentinc/cp-kafka:7.5.0
+    image: confluentinc/cp-kafka:8.1.0
     hostname: kafka
     container_name: kafka
     depends_on:
-      - zookeeper
+      - kafka-controller
     ports:
       - "9092:9092"
       - "9101:9101"
     environment:
-      KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: 'zookeeper:2181'
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_PROCESS_ROLES: broker
+      KAFKA_NODE_ID: 1
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_CONTROLLER_QUORUM_BOOTSTRAP_SERVERS: kafka-controller:9093
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 3000@kafka-controller:9093
+      KAFKA_CLUSTER_ID: ${KAFKA_CLUSTER_ID:-local-kraft-cluster}
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-local-kraft-cluster}
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_JMX_PORT: 9101
       KAFKA_JMX_HOSTNAME: localhost
     networks:
       - lambda-network
+    volumes:
+      - kafka-data:/var/lib/kafka/data
 
   timescaledb:
     image: timescale/timescaledb:latest-pg15
@@ -166,4 +186,6 @@ volumes:
   minio-data:
   grafana-data:
   prometheus-data:
+  kafka-data:
+  kafka-controller-data:
 

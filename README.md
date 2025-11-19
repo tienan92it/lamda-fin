@@ -392,6 +392,15 @@ SELECT * FROM technical_indicators ORDER BY timestamp DESC LIMIT 10;
 SELECT * FROM daily_candles WHERE ticker = 'AAPL' ORDER BY date DESC LIMIT 5;
 ```
 
+## ⚙️ Kafka KRaft Mode
+
+The dev stack now runs Kafka purely in KRaft mode (no ZooKeeper service). `docker-compose up` automatically launches:
+
+1. `kafka-controller`: dedicated Raft quorum node (port 9093).
+2. `kafka`: broker + data plane (ports 29092/9092).
+
+If you need a custom cluster id, set `KAFKA_CLUSTER_ID=<uuid>` in your shell before `docker-compose up`. Otherwise the default `local-kraft-cluster` is used. For background on KRaft see the [Confluent guide](https://docs.confluent.io/platform/current/installation/migrate-zk-kraft.html).
+
 ## 🚨 Troubleshooting
 
 ### Kafka Connection Issues

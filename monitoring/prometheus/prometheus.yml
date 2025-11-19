@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Kafka Exporter - Provides Kafka broker and consumer metrics
+  - job_name: 'kafka'
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+        labels:
+          env: 'development'
+          cluster: 'lambda-trading'
+
+  # You can add more exporters here:
+  # - PostgreSQL Exporter
+  # - Node Exporter (for host metrics)
+  # - FastAPI metrics endpoint
+

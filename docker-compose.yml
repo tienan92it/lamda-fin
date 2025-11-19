@@ -79,6 +79,36 @@ services:
       timeout: 20s
       retries: 3
 
+  prometheus:
+    image: prom/prometheus:latest
+    hostname: prometheus
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+    networks:
+      - lambda-network
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:latest
+    hostname: kafka-exporter
+    container_name: kafka-exporter
+    ports:
+      - "9308:9308"
+    command:
+      - '--kafka.server=kafka:29092'
+    depends_on:
+      - kafka
+    networks:
+      - lambda-network
+
   grafana:
     image: grafana/grafana:latest
     hostname: grafana
@@ -94,6 +124,7 @@ services:
       - ./serving/dashboards/grafana/provisioning:/etc/grafana/provisioning
     depends_on:
       - timescaledb
+      - prometheus
     networks:
       - lambda-network
 
@@ -134,4 +165,5 @@ volumes:
   timescaledb-data:
   minio-data:
   grafana-data:
+  prometheus-data:
 

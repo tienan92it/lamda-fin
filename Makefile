@@ -41,6 +41,11 @@ help:
 	@echo ""
 	@echo "Development:"
 	@echo "  make shell       - Open Python shell in container"
+	@echo ""
+	@echo "Monitoring:"
+	@echo "  make monitor-kafka   - Kafka health check + open dashboard"
+	@echo "  make monitor-metrics - Check Prometheus metrics"
+	@echo "  make monitor-flow    - Data flow statistics"
 
 build:
 	docker-compose build
@@ -54,6 +59,7 @@ up:
 	@echo "  - API Docs: http://localhost:8000/docs"
 	@echo "  - Grafana:  http://localhost:3000 (admin/admin)"
 	@echo "  - MinIO:    http://localhost:9001 (minioadmin/minioadmin)"
+	@echo "  - Prometheus: http://localhost:9090"
 
 down:
 	docker-compose down
@@ -150,6 +156,31 @@ test-unit:
 
 shell:
 	docker-compose exec fastapi python
+
+# Monitoring
+monitor-kafka:
+	@echo "Opening Kafka monitoring dashboard..."
+	@echo "URL: http://localhost:3000/d/kafka-monitoring"
+	@echo ""
+	@echo "Quick Kafka health check:"
+	@docker-compose exec kafka kafka-broker-api-versions --bootstrap-server localhost:9092 > /dev/null 2>&1 && echo "✅ Kafka broker is UP" || echo "❌ Kafka broker is DOWN"
+	@echo ""
+	@echo "Topics:"
+	@docker-compose exec kafka kafka-topics --list --bootstrap-server localhost:9092 | grep -v "^_"
+	@echo ""
+	@echo "Consumer Groups:"
+	@docker-compose exec kafka kafka-consumer-groups --bootstrap-server localhost:9092 --list
+
+monitor-metrics:
+	@echo "Checking Prometheus metrics..."
+	@curl -s http://localhost:9308/metrics | grep kafka_brokers || echo "Kafka Exporter not responding"
+	@echo ""
+	@echo "Prometheus targets:"
+	@curl -s http://localhost:9090/api/v1/targets 2>/dev/null | python -m json.tool | grep -A 2 "kafka" || echo "Check http://localhost:9090"
+
+monitor-flow:
+	@echo "📊 Data Flow (Last 5 minutes):"
+	@docker-compose exec timescaledb psql -U postgres -d trading -c "SELECT 'Price Ticks' as type, COUNT(*) FROM price_ticks WHERE timestamp >= NOW() - INTERVAL '5 minutes' UNION ALL SELECT 'Trades', COUNT(*) FROM trades WHERE timestamp >= NOW() - INTERVAL '5 minutes' UNION ALL SELECT 'Order Book', COUNT(*) FROM orderbook_snapshots WHERE timestamp >= NOW() - INTERVAL '5 minutes';"
 
 # Crypto Real-time Streaming
 stream-crypto-all:

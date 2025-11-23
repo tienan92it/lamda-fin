@@ -56,6 +56,12 @@ services:
       - lambda-network
     volumes:
       - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   timescaledb:
     image: timescale/timescaledb:latest-pg15
@@ -125,7 +131,8 @@ services:
     command:
       - '--kafka.server=kafka:29092'
     depends_on:
-      - kafka
+      kafka:
+        condition: service_healthy
     networks:
       - lambda-network
 
@@ -186,9 +193,12 @@ services:
       - ./serving/api:/app/serving/api
       - ./common:/app/common
     depends_on:
-      - timescaledb
-      - kafka
-      - minio
+      timescaledb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
     networks:
       - lambda-network
     command: uvicorn serving.api.main:app --host 0.0.0.0 --port 8000 --reload

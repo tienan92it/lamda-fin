@@ -46,6 +46,12 @@ help:
 	@echo "  make monitor-kafka   - Kafka health check + open dashboard"
 	@echo "  make monitor-metrics - Check Prometheus metrics"
 	@echo "  make monitor-flow    - Data flow statistics"
+	@echo ""
+	@echo "Troubleshooting:"
+	@echo "  make wait-kafka      - Wait for Kafka to be ready"
+	@echo "  make check-health    - Check health of all services"
+	@echo "  make diagnose-kafka  - Detailed Kafka diagnostics"
+	@echo "  make fix-kafka       - Attempt to fix Kafka connection issues"
 
 build:
 	docker-compose build
@@ -190,4 +196,61 @@ stream-crypto-all:
 	@echo "  Terminal 2: make producer-orderbook"
 	@echo "  Terminal 3: make consumer-trades"
 	@echo "  Terminal 4: make consumer-orderbook"
+
+# Troubleshooting
+wait-kafka:
+	@echo "⏳ Waiting for Kafka to be ready..."
+	@./scripts/wait_for_kafka.sh
+
+check-health:
+	@echo "🏥 Health Check Summary"
+	@echo "======================"
+	@echo ""
+	@echo "📊 Service Status:"
+	@docker-compose ps
+	@echo ""
+	@echo "🔧 Kafka Health:"
+	@docker-compose exec -T kafka kafka-broker-api-versions --bootstrap-server localhost:9092 > /dev/null 2>&1 && echo "✅ Kafka is UP" || echo "❌ Kafka is DOWN"
+	@echo ""
+	@echo "🗄️  TimescaleDB Health:"
+	@docker-compose exec -T timescaledb pg_isready -U postgres > /dev/null 2>&1 && echo "✅ TimescaleDB is UP" || echo "❌ TimescaleDB is DOWN"
+	@echo ""
+	@echo "💾 MinIO Health:"
+	@curl -sf http://localhost:9000/minio/health/live > /dev/null 2>&1 && echo "✅ MinIO is UP" || echo "❌ MinIO is DOWN"
+	@echo ""
+	@echo "🌐 FastAPI Health:"
+	@curl -sf http://localhost:8000/health > /dev/null 2>&1 && echo "✅ FastAPI is UP" || echo "❌ FastAPI is DOWN"
+
+diagnose-kafka:
+	@echo "🔍 Kafka Diagnostics"
+	@echo "===================="
+	@echo ""
+	@echo "1. Container Status:"
+	@docker-compose ps kafka kafka-controller
+	@echo ""
+	@echo "2. Kafka Logs (last 20 lines):"
+	@docker-compose logs --tail=20 kafka
+	@echo ""
+	@echo "3. Topics:"
+	@docker-compose exec -T kafka kafka-topics --list --bootstrap-server localhost:9092 2>/dev/null || echo "❌ Cannot connect to Kafka"
+	@echo ""
+	@echo "4. Consumer Groups:"
+	@docker-compose exec -T kafka kafka-consumer-groups --bootstrap-server localhost:9092 --list 2>/dev/null || echo "❌ Cannot connect to Kafka"
+	@echo ""
+	@echo "5. Network Test (from fastapi container):"
+	@docker-compose exec -T fastapi ping -c 2 kafka 2>/dev/null && echo "✅ Can reach kafka hostname" || echo "❌ Cannot reach kafka hostname"
+
+fix-kafka:
+	@echo "🔧 Attempting to fix Kafka connection issues..."
+	@echo ""
+	@echo "Step 1: Restarting Kafka services..."
+	@docker-compose restart kafka-controller kafka
+	@echo ""
+	@echo "Step 2: Waiting 15 seconds for startup..."
+	@sleep 15
+	@echo ""
+	@echo "Step 3: Testing connection..."
+	@$(MAKE) wait-kafka
+	@echo ""
+	@echo "✅ Fix complete! Try your producers/consumers again."
 

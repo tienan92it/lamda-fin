@@ -6,42 +6,82 @@ Provides helper functions for Kafka operations.
 from confluent_kafka import Producer, Consumer, KafkaError, KafkaException
 from typing import Callable, Optional, Dict, Any
 import json
+import time
 from common.config import settings
 from common.logger import setup_logger
 
 logger = setup_logger(__name__)
 
 
-def create_producer() -> Producer:
+def create_producer(max_retries: int = 5, retry_delay: int = 5) -> Producer:
     """
     Create a Kafka producer with default configuration.
+    Includes retry logic for connection issues.
+    
+    Args:
+        max_retries: Maximum number of connection attempts
+        retry_delay: Delay between retries in seconds
     
     Returns:
         Configured Kafka Producer
+    
+    Raises:
+        KafkaException: If unable to connect after max_retries
     """
     config = {
         'bootstrap.servers': settings.kafka_bootstrap_servers,
         'client.id': 'lambda-fin-producer',
         'acks': 'all',
         'retries': 3,
+        'socket.timeout.ms': 60000,
+        'api.version.request.timeout.ms': 10000,
+        'metadata.max.age.ms': 300000,
     }
     
-    producer = Producer(config)
-    logger.info("Kafka producer created", extra={'bootstrap_servers': settings.kafka_bootstrap_servers})
-    return producer
+    for attempt in range(1, max_retries + 1):
+        try:
+            producer = Producer(config)
+            # Test connection by requesting metadata
+            metadata = producer.list_topics(timeout=10)
+            logger.info("Kafka producer created successfully", extra={
+                'bootstrap_servers': settings.kafka_bootstrap_servers,
+                'attempt': attempt,
+                'brokers': len(metadata.brokers)
+            })
+            return producer
+        except Exception as e:
+            logger.warning(f"Failed to connect to Kafka (attempt {attempt}/{max_retries})", extra={
+                'bootstrap_servers': settings.kafka_bootstrap_servers,
+                'error': str(e)
+            })
+            if attempt < max_retries:
+                logger.info(f"Retrying in {retry_delay} seconds...")
+                time.sleep(retry_delay)
+            else:
+                logger.error("Max retries reached. Unable to connect to Kafka", extra={
+                    'bootstrap_servers': settings.kafka_bootstrap_servers
+                })
+                raise KafkaException(f"Failed to connect to Kafka after {max_retries} attempts: {str(e)}")
 
 
-def create_consumer(group_id: str, topics: list[str], auto_offset_reset: str = 'earliest') -> Consumer:
+def create_consumer(group_id: str, topics: list[str], auto_offset_reset: str = 'earliest', 
+                   max_retries: int = 5, retry_delay: int = 5) -> Consumer:
     """
     Create a Kafka consumer with default configuration.
+    Includes retry logic for connection issues.
     
     Args:
         group_id: Consumer group ID
         topics: List of topics to subscribe to
         auto_offset_reset: Where to start reading ('earliest' or 'latest')
+        max_retries: Maximum number of connection attempts
+        retry_delay: Delay between retries in seconds
         
     Returns:
         Configured Kafka Consumer
+    
+    Raises:
+        KafkaException: If unable to connect after max_retries
     """
     config = {
         'bootstrap.servers': settings.kafka_bootstrap_servers,
@@ -49,16 +89,40 @@ def create_consumer(group_id: str, topics: list[str], auto_offset_reset: str = '
         'auto.offset.reset': auto_offset_reset,
         'enable.auto.commit': True,
         'auto.commit.interval.ms': 5000,
+        'socket.timeout.ms': 60000,
+        'session.timeout.ms': 30000,
+        'api.version.request.timeout.ms': 10000,
     }
     
-    consumer = Consumer(config)
-    consumer.subscribe(topics)
-    logger.info("Kafka consumer created", extra={
-        'group_id': group_id, 
-        'topics': topics,
-        'auto_offset_reset': auto_offset_reset
-    })
-    return consumer
+    for attempt in range(1, max_retries + 1):
+        try:
+            consumer = Consumer(config)
+            consumer.subscribe(topics)
+            # Test connection by getting metadata
+            metadata = consumer.list_topics(timeout=10)
+            logger.info("Kafka consumer created successfully", extra={
+                'group_id': group_id, 
+                'topics': topics,
+                'auto_offset_reset': auto_offset_reset,
+                'attempt': attempt,
+                'brokers': len(metadata.brokers)
+            })
+            return consumer
+        except Exception as e:
+            logger.warning(f"Failed to connect to Kafka (attempt {attempt}/{max_retries})", extra={
+                'bootstrap_servers': settings.kafka_bootstrap_servers,
+                'group_id': group_id,
+                'error': str(e)
+            })
+            if attempt < max_retries:
+                logger.info(f"Retrying in {retry_delay} seconds...")
+                time.sleep(retry_delay)
+            else:
+                logger.error("Max retries reached. Unable to connect to Kafka", extra={
+                    'bootstrap_servers': settings.kafka_bootstrap_servers,
+                    'group_id': group_id
+                })
+                raise KafkaException(f"Failed to connect to Kafka after {max_retries} attempts: {str(e)}")
 
 
 def delivery_report(err: Optional[KafkaError], msg: Any) -> None:

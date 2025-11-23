@@ -1,0 +1,452 @@
+# Custom PostgreSQL and TimescaleDB Queries for Prometheus Exporter
+
+# TimescaleDB - Hypertable Statistics (Simplified)
+pg_timescaledb_hypertable_stats:
+  query: |
+    SELECT 
+      h.hypertable_schema,
+      h.hypertable_name,
+      h.num_chunks,
+      pg_total_relation_size(format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass) as total_bytes,
+      COALESCE(
+        (SELECT COUNT(*) FROM timescaledb_information.chunks c 
+         WHERE c.hypertable_schema = h.hypertable_schema 
+         AND c.hypertable_name = h.hypertable_name 
+         AND c.is_compressed = true), 0
+      ) as compressed_chunks
+    FROM timescaledb_information.hypertables h
+  metrics:
+    - hypertable_schema:
+        usage: "LABEL"
+        description: "Schema of the hypertable"
+    - hypertable_name:
+        usage: "LABEL"
+        description: "Name of the hypertable"
+    - num_chunks:
+        usage: "GAUGE"
+        description: "Number of chunks in the hypertable"
+    - total_bytes:
+        usage: "GAUGE"
+        description: "Total size of hypertable in bytes"
+    - compressed_chunks:
+        usage: "GAUGE"
+        description: "Number of compressed chunks"
+
+# TimescaleDB - Compression Statistics
+pg_timescaledb_compression:
+  query: |
+    SELECT 
+      h.hypertable_schema,
+      h.hypertable_name,
+      pg_total_relation_size(format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass) as uncompressed_bytes,
+      COALESCE(
+        pg_total_relation_size(
+          (SELECT format('%I.%I', h.hypertable_schema, h.hypertable_name || '_compressed')::regclass)
+        ), 0
+      ) as compressed_bytes
+    FROM timescaledb_information.hypertables h
+    WHERE EXISTS (
+      SELECT 1 FROM timescaledb_information.chunks c
+      WHERE c.hypertable_schema = h.hypertable_schema 
+      AND c.hypertable_name = h.hypertable_name
+    )
+  metrics:
+    - hypertable_schema:
+        usage: "LABEL"
+        description: "Schema of the hypertable"
+    - hypertable_name:
+        usage: "LABEL"
+        description: "Name of the hypertable"
+    - uncompressed_bytes:
+        usage: "GAUGE"
+        description: "Total uncompressed size in bytes"
+    - compressed_bytes:
+        usage: "GAUGE"
+        description: "Total compressed size in bytes"
+
+# TimescaleDB - Continuous Aggregate Statistics (Simplified)
+pg_timescaledb_continuous_aggregates:
+  query: |
+    SELECT 
+      view_schema,
+      view_name,
+      materialization_hypertable_name,
+      COALESCE(EXTRACT(EPOCH FROM (NOW() - completed_threshold))::bigint, 0) as lag_seconds,
+      CASE WHEN finalized THEN 1 ELSE 0 END as is_finalized
+    FROM timescaledb_information.continuous_aggregates
+  metrics:
+    - view_schema:
+        usage: "LABEL"
+        description: "Schema of the continuous aggregate view"
+    - view_name:
+        usage: "LABEL"
+        description: "Name of the continuous aggregate view"
+    - materialization_hypertable_name:
+        usage: "LABEL"
+        description: "Name of materialization hypertable"
+    - lag_seconds:
+        usage: "GAUGE"
+        description: "Lag in seconds for continuous aggregate refresh"
+    - is_finalized:
+        usage: "GAUGE"
+        description: "Whether the continuous aggregate is finalized (1) or not (0)"
+
+# TimescaleDB - Job Statistics (Optimized)
+pg_timescaledb_jobs:
+  query: |
+    SELECT 
+      CAST(j.job_id AS TEXT) as job_id,
+      j.application_name,
+      COALESCE(js.total_runs, 0) as total_runs,
+      COALESCE(js.total_successes, 0) as total_successes,
+      COALESCE(js.total_failures, 0) as total_failures,
+      COALESCE(EXTRACT(EPOCH FROM js.last_run_duration)::numeric, 0) as last_run_duration_seconds
+    FROM timescaledb_information.jobs j
+    LEFT JOIN timescaledb_information.job_stats js ON j.job_id = js.job_id
+    WHERE j.scheduled = true
+  metrics:
+    - job_id:
+        usage: "LABEL"
+        description: "Job ID"
+    - application_name:
+        usage: "LABEL"
+        description: "Application name (e.g., Continuous Aggregate Policy, Retention Policy)"
+    - total_runs:
+        usage: "COUNTER"
+        description: "Total number of job runs"
+    - total_successes:
+        usage: "COUNTER"
+        description: "Total number of successful job runs"
+    - total_failures:
+        usage: "COUNTER"
+        description: "Total number of failed job runs"
+    - last_run_duration_seconds:
+        usage: "GAUGE"
+        description: "Duration of last job run in seconds"
+
+# Database Size and Activity
+pg_database_size:
+  query: |
+    SELECT 
+      datname,
+      pg_database_size(datname) as size_bytes,
+      numbackends as connections,
+      xact_commit as transactions_committed,
+      xact_rollback as transactions_rolled_back,
+      blks_read as blocks_read,
+      blks_hit as blocks_hit,
+      tup_returned as tuples_returned,
+      tup_fetched as tuples_fetched,
+      tup_inserted as tuples_inserted,
+      tup_updated as tuples_updated,
+      tup_deleted as tuples_deleted,
+      conflicts as conflicts,
+      temp_files as temp_files,
+      temp_bytes as temp_bytes,
+      deadlocks as deadlocks,
+      blk_read_time as block_read_time_ms,
+      blk_write_time as block_write_time_ms
+    FROM pg_stat_database
+    WHERE datname = current_database()
+  metrics:
+    - datname:
+        usage: "LABEL"
+        description: "Database name"
+    - size_bytes:
+        usage: "GAUGE"
+        description: "Database size in bytes"
+    - connections:
+        usage: "GAUGE"
+        description: "Number of backends currently connected"
+    - transactions_committed:
+        usage: "COUNTER"
+        description: "Number of transactions committed"
+    - transactions_rolled_back:
+        usage: "COUNTER"
+        description: "Number of transactions rolled back"
+    - blocks_read:
+        usage: "COUNTER"
+        description: "Number of disk blocks read"
+    - blocks_hit:
+        usage: "COUNTER"
+        description: "Number of times disk blocks were found in buffer cache"
+    - tuples_returned:
+        usage: "COUNTER"
+        description: "Number of rows returned by queries"
+    - tuples_fetched:
+        usage: "COUNTER"
+        description: "Number of rows fetched by queries"
+    - tuples_inserted:
+        usage: "COUNTER"
+        description: "Number of rows inserted"
+    - tuples_updated:
+        usage: "COUNTER"
+        description: "Number of rows updated"
+    - tuples_deleted:
+        usage: "COUNTER"
+        description: "Number of rows deleted"
+    - conflicts:
+        usage: "COUNTER"
+        description: "Number of queries canceled due to conflicts"
+    - temp_files:
+        usage: "COUNTER"
+        description: "Number of temporary files created"
+    - temp_bytes:
+        usage: "COUNTER"
+        description: "Total amount of data written to temporary files"
+    - deadlocks:
+        usage: "COUNTER"
+        description: "Number of deadlocks detected"
+    - block_read_time_ms:
+        usage: "COUNTER"
+        description: "Time spent reading data file blocks in milliseconds"
+    - block_write_time_ms:
+        usage: "COUNTER"
+        description: "Time spent writing data file blocks in milliseconds"
+
+# Table Statistics (Optimized - Key Metrics Only)
+pg_table_stats:
+  query: |
+    SELECT 
+      schemaname,
+      relname,
+      COALESCE(seq_scan, 0) as sequential_scans,
+      COALESCE(idx_scan, 0) as index_scans,
+      COALESCE(n_tup_ins, 0) as tuples_inserted,
+      COALESCE(n_tup_upd, 0) as tuples_updated,
+      COALESCE(n_tup_del, 0) as tuples_deleted,
+      COALESCE(n_live_tup, 0) as live_tuples,
+      COALESCE(n_dead_tup, 0) as dead_tuples,
+      COALESCE(EXTRACT(EPOCH FROM (NOW() - GREATEST(last_vacuum, last_autovacuum)))::bigint, 0) as seconds_since_last_vacuum,
+      COALESCE(vacuum_count + autovacuum_count, 0) as total_vacuum_count
+    FROM pg_stat_user_tables
+    WHERE schemaname = 'public'
+  metrics:
+    - schemaname:
+        usage: "LABEL"
+        description: "Schema name"
+    - relname:
+        usage: "LABEL"
+        description: "Table name"
+    - sequential_scans:
+        usage: "COUNTER"
+        description: "Number of sequential scans"
+    - index_scans:
+        usage: "COUNTER"
+        description: "Number of index scans"
+    - tuples_inserted:
+        usage: "COUNTER"
+        description: "Number of tuples inserted"
+    - tuples_updated:
+        usage: "COUNTER"
+        description: "Number of tuples updated"
+    - tuples_deleted:
+        usage: "COUNTER"
+        description: "Number of tuples deleted"
+    - live_tuples:
+        usage: "GAUGE"
+        description: "Estimated number of live tuples"
+    - dead_tuples:
+        usage: "GAUGE"
+        description: "Estimated number of dead tuples"
+    - seconds_since_last_vacuum:
+        usage: "GAUGE"
+        description: "Seconds since last vacuum (manual or auto)"
+    - total_vacuum_count:
+        usage: "COUNTER"
+        description: "Total vacuum count (manual + auto)"
+
+# Index Statistics
+pg_index_stats:
+  query: |
+    SELECT 
+      schemaname,
+      relname as tablename,
+      indexrelname as indexname,
+      idx_scan as index_scans,
+      idx_tup_read as index_tuples_read,
+      idx_tup_fetch as index_tuples_fetched,
+      pg_relation_size(indexrelid) as index_size_bytes
+    FROM pg_stat_user_indexes
+    WHERE schemaname = 'public'
+  metrics:
+    - schemaname:
+        usage: "LABEL"
+        description: "Schema name"
+    - tablename:
+        usage: "LABEL"
+        description: "Table name"
+    - indexname:
+        usage: "LABEL"
+        description: "Index name"
+    - index_scans:
+        usage: "COUNTER"
+        description: "Number of index scans initiated on this index"
+    - index_tuples_read:
+        usage: "COUNTER"
+        description: "Number of index entries returned by scans"
+    - index_tuples_fetched:
+        usage: "COUNTER"
+        description: "Number of live table rows fetched by index scans"
+    - index_size_bytes:
+        usage: "GAUGE"
+        description: "Size of the index in bytes"
+
+# Connection and Lock Statistics
+pg_connections_and_locks:
+  query: |
+    SELECT 
+      (SELECT count(*) FROM pg_stat_activity) as total_connections,
+      (SELECT count(*) FROM pg_stat_activity WHERE state = 'active') as active_connections,
+      (SELECT count(*) FROM pg_stat_activity WHERE state = 'idle') as idle_connections,
+      (SELECT count(*) FROM pg_stat_activity WHERE state = 'idle in transaction') as idle_in_transaction,
+      (SELECT count(*) FROM pg_stat_activity WHERE wait_event_type IS NOT NULL) as waiting_connections,
+      (SELECT count(*) FROM pg_locks WHERE granted = false) as blocked_queries,
+      (SELECT count(DISTINCT relation) FROM pg_locks WHERE mode = 'AccessExclusiveLock') as exclusive_locks,
+      (SELECT EXTRACT(EPOCH FROM MAX(NOW() - query_start))::bigint 
+       FROM pg_stat_activity 
+       WHERE state = 'active') as longest_query_seconds,
+      (SELECT EXTRACT(EPOCH FROM MAX(NOW() - xact_start))::bigint 
+       FROM pg_stat_activity 
+       WHERE xact_start IS NOT NULL) as longest_transaction_seconds
+  metrics:
+    - total_connections:
+        usage: "GAUGE"
+        description: "Total number of connections"
+    - active_connections:
+        usage: "GAUGE"
+        description: "Number of active connections"
+    - idle_connections:
+        usage: "GAUGE"
+        description: "Number of idle connections"
+    - idle_in_transaction:
+        usage: "GAUGE"
+        description: "Number of idle in transaction connections"
+    - waiting_connections:
+        usage: "GAUGE"
+        description: "Number of waiting connections"
+    - blocked_queries:
+        usage: "GAUGE"
+        description: "Number of blocked queries"
+    - exclusive_locks:
+        usage: "GAUGE"
+        description: "Number of exclusive locks"
+    - longest_query_seconds:
+        usage: "GAUGE"
+        description: "Duration of longest running query in seconds"
+    - longest_transaction_seconds:
+        usage: "GAUGE"
+        description: "Duration of longest running transaction in seconds"
+
+# Cache Hit Ratio
+pg_cache_hit_ratio:
+  query: |
+    SELECT 
+      'cache_hit_ratio' as metric_name,
+      CASE 
+        WHEN (blks_hit + blks_read) = 0 THEN 100
+        ELSE ROUND((blks_hit::numeric / (blks_hit + blks_read)) * 100, 2)
+      END as cache_hit_ratio_percent
+    FROM pg_stat_database
+    WHERE datname = current_database()
+  metrics:
+    - metric_name:
+        usage: "LABEL"
+        description: "Metric identifier"
+    - cache_hit_ratio_percent:
+        usage: "GAUGE"
+        description: "Buffer cache hit ratio percentage"
+
+# Slow Queries (queries running longer than 5 seconds)
+pg_slow_queries:
+  query: |
+    SELECT 
+      COUNT(*) as slow_query_count,
+      COUNT(*) FILTER (WHERE state = 'active' AND NOW() - query_start > interval '10 seconds') as very_slow_queries,
+      AVG(EXTRACT(EPOCH FROM (NOW() - query_start)))::numeric as avg_query_duration_seconds
+    FROM pg_stat_activity
+    WHERE state = 'active' 
+      AND NOW() - query_start > interval '5 seconds'
+      AND query NOT LIKE '%pg_stat_activity%'
+  metrics:
+    - slow_query_count:
+        usage: "GAUGE"
+        description: "Number of queries running longer than 5 seconds"
+    - very_slow_queries:
+        usage: "GAUGE"
+        description: "Number of queries running longer than 10 seconds"
+    - avg_query_duration_seconds:
+        usage: "GAUGE"
+        description: "Average duration of slow queries in seconds"
+
+# Replication Statistics (if applicable)
+pg_replication_stats:
+  query: |
+    SELECT 
+      application_name,
+      client_addr,
+      state,
+      sync_state,
+      EXTRACT(EPOCH FROM (NOW() - backend_start))::bigint as connection_age_seconds,
+      EXTRACT(EPOCH FROM replay_lag)::numeric as replay_lag_seconds,
+      EXTRACT(EPOCH FROM write_lag)::numeric as write_lag_seconds,
+      EXTRACT(EPOCH FROM flush_lag)::numeric as flush_lag_seconds
+    FROM pg_stat_replication
+  metrics:
+    - application_name:
+        usage: "LABEL"
+        description: "Name of the application"
+    - client_addr:
+        usage: "LABEL"
+        description: "IP address of the client"
+    - state:
+        usage: "LABEL"
+        description: "Current WAL sender state"
+    - sync_state:
+        usage: "LABEL"
+        description: "Synchronous state of this standby server"
+    - connection_age_seconds:
+        usage: "GAUGE"
+        description: "Age of the replication connection in seconds"
+    - replay_lag_seconds:
+        usage: "GAUGE"
+        description: "Time since latest WAL data was replayed"
+    - write_lag_seconds:
+        usage: "GAUGE"
+        description: "Time since latest WAL data was written"
+    - flush_lag_seconds:
+        usage: "GAUGE"
+        description: "Time since latest WAL data was flushed"
+
+# Table Bloat Estimation
+pg_table_bloat:
+  query: |
+    SELECT 
+      schemaname,
+      tablename,
+      pg_total_relation_size(schemaname||'.'||tablename)::bigint as total_bytes,
+      pg_relation_size(schemaname||'.'||tablename)::bigint as table_bytes,
+      CASE 
+        WHEN n_live_tup > 0 
+        THEN ROUND((n_dead_tup::numeric / n_live_tup) * 100, 2)
+        ELSE 0 
+      END as bloat_ratio_percent
+    FROM pg_stat_user_tables
+    WHERE schemaname = 'public'
+  metrics:
+    - schemaname:
+        usage: "LABEL"
+        description: "Schema name"
+    - tablename:
+        usage: "LABEL"
+        description: "Table name"
+    - total_bytes:
+        usage: "GAUGE"
+        description: "Total size including indexes and TOAST"
+    - table_bytes:
+        usage: "GAUGE"
+        description: "Size of the main table"
+    - bloat_ratio_percent:
+        usage: "GAUGE"
+        description: "Estimated bloat ratio (dead tuples / live tuples * 100)"
+

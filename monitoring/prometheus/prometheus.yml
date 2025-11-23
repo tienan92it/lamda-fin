@@ -11,8 +11,16 @@ scrape_configs:
           env: 'development'
           cluster: 'lambda-trading'
 
+  # PostgreSQL Exporter - Provides PostgreSQL and TimescaleDB metrics
+  - job_name: 'postgresql'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+        labels:
+          env: 'development'
+          cluster: 'lambda-trading'
+          database: 'timescaledb'
+
   # You can add more exporters here:
-  # - PostgreSQL Exporter
   # - Node Exporter (for host metrics)
   # - FastAPI metrics endpoint
 

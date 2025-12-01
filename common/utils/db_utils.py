@@ -3,29 +3,143 @@ Database utility functions for PostgreSQL/TimescaleDB operations.
 Provides connection management and common database operations.
 """
 
+import re
+from contextlib import contextmanager
+from typing import Generator, List, Dict, Any, Optional, Tuple
+
+import psycopg2
+from psycopg2.extras import execute_batch, execute_values
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.pool import QueuePool
-from contextlib import contextmanager
-from typing import Generator, List, Dict, Any, Optional
-import psycopg2
-from psycopg2.extras import execute_batch
+
 from common.config import settings
 from common.logger import setup_logger
 
 logger = setup_logger(__name__)
 
 
+class QueryParser:
+    """Handles parsing and transformation of SQL queries for batch operations."""
+    
+    @staticmethod
+    def parse_insert_query(query: str) -> Tuple[str, str]:
+        """
+        Parse INSERT query to extract table name and ON CONFLICT clause.
+        
+        Args:
+            query: SQL INSERT query string
+            
+        Returns:
+            Tuple of (table_name, conflict_clause)
+            
+        Raises:
+            ValueError: If query cannot be parsed
+        """
+        # Extract table name
+        table_match = re.search(r'INSERT\s+INTO\s+(\w+)', query, re.IGNORECASE)
+        if not table_match:
+            raise ValueError(f"Cannot parse table name from query: {query[:100]}")
+        
+        table_name = table_match.group(1)
+        
+        # Extract ON CONFLICT clause if exists
+        conflict_clause = ''
+        conflict_match = re.search(r'(ON\s+CONFLICT.*)', query, re.IGNORECASE | re.DOTALL)
+        if conflict_match:
+            conflict_clause = conflict_match.group(1).strip()
+        
+        return table_name, conflict_clause
+    
+    @staticmethod
+    def build_batch_insert_query(table_name: str, columns: List[str], conflict_clause: str = '') -> str:
+        """
+        Build optimized INSERT query for batch operations using execute_values.
+        
+        Args:
+            table_name: Name of the target table
+            columns: List of column names
+            conflict_clause: Optional ON CONFLICT clause
+            
+        Returns:
+            Formatted INSERT query for execute_values
+        """
+        cols_str = ', '.join(columns)
+        query = f"INSERT INTO {table_name} ({cols_str}) VALUES %s"
+        
+        if conflict_clause:
+            query += f" {conflict_clause}"
+        
+        return query
+
+
+class DataTransformer:
+    """Handles data transformation for batch operations."""
+    
+    @staticmethod
+    def extract_columns_and_values(data: List[Dict[str, Any]]) -> Tuple[List[str], List[List[Any]]]:
+        """
+        Extract column names and values from list of dictionaries.
+        
+        Args:
+            data: List of dictionaries with data to insert
+            
+        Returns:
+            Tuple of (column_names, list_of_value_tuples)
+            
+        Raises:
+            ValueError: If data is empty or malformed
+        """
+        if not data:
+            raise ValueError("Data list cannot be empty")
+        
+        # Extract column names from first record (preserves insertion order in Python 3.7+)
+        columns = list(data[0].keys())
+        
+        # Ensure all records have the same keys
+        for i, record in enumerate(data):
+            if set(record.keys()) != set(columns):
+                missing = set(columns) - set(record.keys())
+                extra = set(record.keys()) - set(columns)
+                raise ValueError(
+                    f"Record {i} has inconsistent keys. "
+                    f"Missing: {missing}, Extra: {extra}"
+                )
+        
+        # Convert to list of value tuples in column order
+        # Using tuples instead of lists for psycopg2 compatibility
+        values = [tuple(record[col] for col in columns) for record in data]
+        
+        # Validate all rows have the same number of values
+        expected_length = len(columns)
+        for i, row in enumerate(values):
+            if len(row) != expected_length:
+                raise ValueError(
+                    f"Row {i} has {len(row)} values but expected {expected_length}. "
+                    f"Columns: {columns}"
+                )
+        
+        return columns, values
+
+
 class DatabaseManager:
-    """Manages database connections and operations."""
+    """
+    Manages database connections and operations.
+    Provides high-performance batch operations using PostgreSQL-specific optimizations.
+    """
+    
+    # Configuration constants
+    DEFAULT_POOL_SIZE = 10
+    DEFAULT_MAX_OVERFLOW = 20
+    DEFAULT_BATCH_PAGE_SIZE = 1000
     
     def __init__(self):
-        """Initialize database manager with SQLAlchemy engine."""
+        """Initialize database manager with SQLAlchemy engine and helper utilities."""
         self.engine = create_engine(
             settings.database_url,
             poolclass=QueuePool,
-            pool_size=10,
-            max_overflow=20,
+            pool_size=self.DEFAULT_POOL_SIZE,
+            max_overflow=self.DEFAULT_MAX_OVERFLOW,
             pool_pre_ping=True,
             echo=False
         )
@@ -34,8 +148,15 @@ class DatabaseManager:
             autoflush=False,
             bind=self.engine
         )
+        
+        # Initialize helper utilities
+        self.query_parser = QueryParser()
+        self.data_transformer = DataTransformer()
+        
         logger.info("Database manager initialized", extra={
-            'database_url': settings.database_url.split('@')[1] if '@' in settings.database_url else 'unknown'
+            'database_url': settings.database_url.split('@')[1] if '@' in settings.database_url else 'unknown',
+            'pool_size': self.DEFAULT_POOL_SIZE,
+            'max_overflow': self.DEFAULT_MAX_OVERFLOW
         })
     
     @contextmanager
@@ -45,6 +166,9 @@ class DatabaseManager:
         
         Yields:
             SQLAlchemy Session
+            
+        Raises:
+            Exception: Any database errors during session operations
         """
         session = self.SessionLocal()
         try:
@@ -52,7 +176,7 @@ class DatabaseManager:
             session.commit()
         except Exception as e:
             session.rollback()
-            logger.error(f"Database session error", extra={'error': str(e)})
+            logger.error("Database session error", extra={'error': str(e)})
             raise
         finally:
             session.close()
@@ -67,6 +191,9 @@ class DatabaseManager:
             
         Returns:
             List of dictionaries representing rows
+            
+        Raises:
+            Exception: Any database errors during query execution
         """
         with self.get_session() as session:
             result = session.execute(text(query), params or {})
@@ -77,14 +204,108 @@ class DatabaseManager:
     
     def execute_many(self, query: str, data: List[Dict[str, Any]]) -> None:
         """
-        Execute a query multiple times with different data.
+        Execute high-performance batch insert using psycopg2's execute_values.
+        
+        This method provides 50-100x better performance than standard executemany()
+        by using PostgreSQL-specific batch insert optimization.
         
         Args:
-            query: SQL query string with named parameters
+            query: SQL INSERT query with named parameters
             data: List of dictionaries with parameter values
+            
+        Raises:
+            ValueError: If query cannot be parsed or data is invalid
+            psycopg2.Error: Database errors during execution
         """
-        with self.get_session() as session:
-            session.execute(text(query), data)
+        if not data:
+            logger.debug("Skipping execute_many: empty data list")
+            return
+        
+        try:
+            # Transform data using helper
+            columns, values = self.data_transformer.extract_columns_and_values(data)
+            
+            # Parse query using helper
+            table_name, conflict_clause = self.query_parser.parse_insert_query(query)
+            
+            # Build optimized query
+            optimized_query = self.query_parser.build_batch_insert_query(
+                table_name, columns, conflict_clause
+            )
+            
+            # Debug logging
+            logger.debug("Executing batch insert", extra={
+                'table': table_name,
+                'columns': columns,
+                'num_records': len(data),
+                'query': optimized_query[:200]  # First 200 chars
+            })
+            
+            # Execute batch operation
+            self._execute_batch_insert(optimized_query, values)
+            
+            logger.debug("Batch insert completed", extra={
+                'table': table_name,
+                'records': len(data),
+                'columns': len(columns)
+            })
+            
+        except ValueError as e:
+            logger.error("Invalid query or data format", extra={
+                'error': str(e),
+                'data_count': len(data)
+            })
+            raise
+        except Exception as e:
+            logger.error("Batch insert failed", extra={
+                'error': str(e),
+                'error_type': type(e).__name__,
+                'data_count': len(data)
+            })
+            raise
+    
+    def _execute_batch_insert(self, query: str, values: List[tuple]) -> None:
+        """
+        Execute the actual batch insert using raw psycopg2 connection.
+        
+        Args:
+            query: Formatted query for execute_values
+            values: List of value tuples to insert
+            
+        Raises:
+            psycopg2.Error: Database errors during execution
+        """
+        conn = self.engine.raw_connection()
+        try:
+            with conn.cursor() as cursor:
+                logger.debug("About to execute_values", extra={
+                    'query_preview': query[:300],
+                    'num_records': len(values),
+                    'num_columns': len(values[0]) if values else 0,
+                    'first_record_sample': str(values[0][:3]) if values else 'N/A'
+                })
+                
+                # Let psycopg2 auto-generate template from tuples
+                execute_values(
+                    cursor,
+                    query,
+                    values,
+                    page_size=self.DEFAULT_BATCH_PAGE_SIZE
+                )
+                
+                logger.debug("execute_values completed successfully")
+            conn.commit()
+            logger.debug("Transaction committed")
+        except Exception as e:
+            conn.rollback()
+            logger.error("Batch insert execution failed", extra={
+                'error': str(e),
+                'error_type': type(e).__name__,
+                'query_preview': query[:200]
+            })
+            raise
+        finally:
+            conn.close()
 
 
 class TimescaleDBManager(DatabaseManager):

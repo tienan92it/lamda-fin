@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     
     # Crypto Configuration
     crypto_symbols: str = "BTCUSDT,ETHUSDT,BNBUSDT"
+    # Top 10 cryptocurrencies by market cap (spot trading pairs)
+    crypto_spot_symbols: str = "BTCUSDT,ETHUSDT,XRPUSDT,BNBUSDT,SOLUSDT,TRXUSDT,DOGEUSDT,ADAUSDT,USDTUSD"
     binance_base_url: str = "https://data.binance.vision/data"
     crypto_enabled: bool = True
     
@@ -68,6 +70,11 @@ class Settings(BaseSettings):
     def crypto_list(self) -> List[str]:
         """Get list of crypto symbols from comma-separated string."""
         return [symbol.strip() for symbol in self.crypto_symbols.split(",")]
+    
+    @property
+    def crypto_spot_list(self) -> List[str]:
+        """Get list of crypto spot symbols from comma-separated string."""
+        return [symbol.strip() for symbol in self.crypto_spot_symbols.split(",")]
     
     class Config:
         env_file = ".env"

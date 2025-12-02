@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS daily_candles (
     dividend NUMERIC(12, 4) DEFAULT 0,
     split_coefficient NUMERIC(8, 4) DEFAULT 1,
     PRIMARY KEY (date, ticker),
-    FOREIGN KEY (ticker) REFERENCES stocks(ticker)
+    FOREIGN KEY (ticker) REFERENCES tickers(ticker)
 );
 
 -- Create indexes

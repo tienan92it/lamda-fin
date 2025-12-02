@@ -139,6 +139,23 @@ collect-crypto-intraday:
 	@echo "Collecting crypto intraday data (5-minute klines, last 3 days)"
 	docker-compose exec fastapi python -m ingestion.batch.collectors.crypto_intraday_collector 5m 3
 
+collect-crypto-spot:
+	@echo "Collecting crypto spot data from Binance Vision (FREE)"
+	@echo "Default: All spot tickers, 1d interval, last 30 days"
+	docker-compose exec fastapi python -m ingestion.batch.collectors.crypto_spot_historical_collector 30
+
+collect-crypto-spot-historical:
+	@echo "Collecting 1 year of crypto spot data (this will take a while)"
+	docker-compose exec fastapi python -m ingestion.batch.collectors.crypto_spot_historical_collector 365
+
+collect-crypto-spot-update:
+	@echo "Running incremental update for crypto spot data"
+	docker-compose exec fastapi python -m ingestion.batch.collectors.crypto_spot_historical_collector update
+
+job-crypto-spot:
+	@echo "Running crypto spot daily job"
+	docker-compose exec fastapi python -m processing.batch_layer.jobs.crypto_spot_daily_job
+
 scheduler:
 	docker-compose exec fastapi python -m ingestion.batch.orchestrator.scheduler
 

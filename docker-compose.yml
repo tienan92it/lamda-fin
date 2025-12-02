@@ -214,6 +214,8 @@ services:
     volumes:
       - ./serving/api:/app/serving/api
       - ./common:/app/common
+      - ./ingestion:/app/ingestion
+      - ./processing:/app/processing
     depends_on:
       timescaledb:
         condition: service_healthy

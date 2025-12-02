@@ -15,6 +15,7 @@ from ingestion.batch.collectors.market_data_collector import AlphaVantageCollect
 from processing.batch_layer.jobs.daily_aggregation_job import DailyAggregationJob
 from processing.batch_layer.jobs.technical_indicators_job import TechnicalIndicatorsJob
 from processing.batch_layer.jobs.data_quality_job import DataQualityJob
+from processing.batch_layer.jobs.crypto_spot_daily_job import CryptoSpotDailyJob
 from processing.batch_layer.transformations.feature_builder import FeatureBuilder
 
 logger = setup_logger(__name__)
@@ -96,6 +97,11 @@ class JobScheduler:
         job = DataQualityJob()
         job.run()
     
+    def update_crypto_spot_data(self):
+        """Job to update crypto spot daily klines."""
+        job = CryptoSpotDailyJob()
+        job.run()
+    
     def add_jobs(self):
         """Add all scheduled jobs."""
         
@@ -150,6 +156,15 @@ class JobScheduler:
             trigger=CronTrigger(hour=22, minute=0),
             id='data_quality',
             name='Data Quality Checks',
+            replace_existing=True
+        )
+        
+        # Crypto spot data update - every day at 1 AM UTC (Binance data available ~midnight UTC)
+        self.scheduler.add_job(
+            func=lambda: self.job_wrapper('crypto_spot_update', self.update_crypto_spot_data),
+            trigger=CronTrigger(hour=1, minute=0),
+            id='crypto_spot_update',
+            name='Update Crypto Spot Data',
             replace_existing=True
         )
         

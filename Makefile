@@ -15,18 +15,32 @@ help:
 	@echo "  make init-db     - Initialize database schemas"
 	@echo "  make db-shell    - Connect to TimescaleDB shell"
 	@echo ""
-	@echo "Data Collection:"
+	@echo "Data Collection (Futures):"
 	@echo "  make producer-sim     - Start price producer (simulated)"
-	@echo "  make producer-binance - Start Binance LIVE price (WebSocket, BTCUSDT)"
-	@echo "  make producer-trades  - Start Binance trades stream (WebSocket)"
-	@echo "  make producer-orderbook - Start Binance order book stream (WebSocket)"
+	@echo "  make producer-binance - Start Binance Futures price (WebSocket, BTCUSDT)"
+	@echo "  make producer-trades  - Start Binance Futures trades stream"
+	@echo "  make producer-orderbook - Start Binance Futures order book stream"
+	@echo ""
+	@echo "Data Collection (Spot):"
+	@echo "  make producer-spot    - Start Binance SPOT price (single symbol)"
+	@echo "  make producer-spot-multi - Start SPOT price for all symbols"
+	@echo "  make producer-spot-trades - Start SPOT trades stream"
+	@echo "  make producer-spot-trades-multi - Start SPOT trades for all symbols"
+	@echo "  make producer-spot-orderbook - Start SPOT orderbook stream"
+	@echo "  make producer-spot-orderbook-multi - Start SPOT orderbook for all symbols"
+	@echo ""
+	@echo "Consumers:"
 	@echo "  make consumer-price   - Start price consumer (all sources)"
 	@echo "  make consumer-analytics - Start analytics consumer"
 	@echo "  make consumer-trades  - Start trades consumer (order flow)"
 	@echo "  make consumer-orderbook - Start order book consumer"
-	@echo "  make collect-historical - Collect stock data (Alpha Vantage, 5 API calls)"
-	@echo "  make collect-crypto   - Collect crypto data (Binance, FREE, no limits!)"
-	@echo "  make collect-crypto-intraday - Collect crypto 5m data (last 3 days)"
+	@echo ""
+	@echo "Batch Collection:"
+	@echo "  make collect-historical - Collect stock data (Alpha Vantage)"
+	@echo "  make collect-crypto   - Collect crypto futures data (Binance)"
+	@echo "  make collect-crypto-spot - Collect crypto spot data (30 days)"
+	@echo "  make collect-crypto-spot-historical - Collect 1 year spot data"
+	@echo "  make collect-crypto-spot-update - Incremental spot data update"
 	@echo "  make scheduler        - Start job scheduler"
 	@echo ""
 	@echo "Processing:"
@@ -107,6 +121,19 @@ consumer-orderbook:
 	@echo "Starting order book consumer (processes market depth updates)"
 	docker-compose exec fastapi python -m processing.speed_layer.consumers.orderbook_consumer
 
+# Spot Consumers
+consumer-spot-ticker:
+	@echo "Starting spot ticker consumer (1-second price updates)"
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.spot_ticker_consumer
+
+consumer-spot-trades:
+	@echo "Starting spot trades consumer (order flow analysis)"
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.spot_trades_consumer
+
+consumer-spot-orderbook:
+	@echo "Starting spot orderbook consumer (market depth snapshots)"
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.spot_orderbook_consumer
+
 producer-trades:
 	@echo "Starting Binance trades producer (WebSocket stream)"
 	docker-compose exec fastapi python -m ingestion.streaming.producers.trades_producer BTCUSDT
@@ -119,6 +146,43 @@ producer-binance:
 	@echo "Starting Binance LIVE price producer (WebSocket 1m klines)"
 	@echo "This replaces simulated data with real BTCUSDT prices from Binance Futures"
 	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_price_producer BTCUSDT 1m
+
+producer-spot:
+	@echo "Starting Binance SPOT price producer (WebSocket 1m klines)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_price_producer BTCUSDT 1m
+
+producer-spot-multi:
+	@echo "Starting Binance SPOT multi-symbol price producer (all spot symbols)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_price_producer multi 1m db
+
+producer-spot-trades:
+	@echo "Starting Binance SPOT trades producer (WebSocket stream)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_trades_producer BTCUSDT
+
+producer-spot-trades-multi:
+	@echo "Starting Binance SPOT multi-symbol trades producer"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_trades_producer multi db
+
+producer-spot-orderbook:
+	@echo "Starting Binance SPOT orderbook producer (20 levels)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_orderbook_producer BTCUSDT 20
+
+producer-spot-orderbook-multi:
+	@echo "Starting Binance SPOT multi-symbol orderbook producer"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_orderbook_producer multi 20 db
+
+# Spot Ticker Streaming (1-second updates)
+producer-spot-ticker:
+	@echo "Starting Binance SPOT ticker producer (price updates every second)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_ticker_producer BTCUSDT
+
+producer-spot-ticker-multi:
+	@echo "Starting Binance SPOT multi-symbol ticker producer (all configured symbols)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_ticker_producer multi db
+
+producer-spot-ticker-all:
+	@echo "Starting Binance SPOT all-tickers producer (filtered by database)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_ticker_producer all db
 
 collect-historical:
 	@echo "Collecting historical data from Alpha Vantage (5 tickers = ~1 minute with delays)"

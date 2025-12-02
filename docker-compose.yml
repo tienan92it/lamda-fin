@@ -18,17 +18,28 @@ services:
       KAFKA_CLUSTER_ID: ${KAFKA_CLUSTER_ID:-local-kraft-cluster}
       CLUSTER_ID: ${KAFKA_CLUSTER_ID:-local-kraft-cluster}
       KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Increase timeouts to prevent disconnections
+      KAFKA_CONTROLLER_QUORUM_REQUEST_TIMEOUT_MS: 10000
+      KAFKA_CONTROLLER_QUORUM_RETRY_BACKOFF_MS: 100
     volumes:
       - kafka-controller-data:/var/lib/kafka/data
     networks:
       - lambda-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-metadata-quorum --bootstrap-controller kafka-controller:9093 describe --status || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
 
   kafka:
     image: confluentinc/cp-kafka:8.1.0
     hostname: kafka
     container_name: kafka
     depends_on:
-      - kafka-controller
+      kafka-controller:
+        condition: service_healthy
     ports:
       - "9092:9092"
       - "9101:9101"
@@ -52,10 +63,21 @@ services:
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_JMX_PORT: 9101
       KAFKA_JMX_HOSTNAME: localhost
+      # Increase timeouts and improve connection stability
+      KAFKA_CONNECTIONS_MAX_IDLE_MS: 600000
+      KAFKA_METADATA_MAX_IDLE_MS: 600000
+      KAFKA_SOCKET_REQUEST_MAX_BYTES: 104857600
+      # Controller connection settings
+      KAFKA_CONTROLLER_QUORUM_REQUEST_TIMEOUT_MS: 10000
+      KAFKA_CONTROLLER_QUORUM_RETRY_BACKOFF_MS: 100
+      # Broker heartbeat settings (more resilient)
+      KAFKA_BROKER_HEARTBEAT_INTERVAL_MS: 2000
+      KAFKA_BROKER_SESSION_TIMEOUT_MS: 9000
     networks:
       - lambda-network
     volumes:
       - kafka-data:/var/lib/kafka/data
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 || exit 1"]
       interval: 10s

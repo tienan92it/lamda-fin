@@ -25,8 +25,7 @@ echo "❌ ERROR: Kafka did not become ready within $((MAX_RETRIES * RETRY_INTERV
 echo ""
 echo "Troubleshooting steps:"
 echo "1. Check Kafka logs: docker-compose logs kafka"
-echo "2. Check controller logs: docker-compose logs kafka-controller"
-echo "3. Verify services are running: docker-compose ps"
-echo "4. Try restarting: docker-compose restart kafka-controller kafka"
+echo "2. Verify services are running: docker-compose ps"
+echo "3. Try restarting: docker-compose restart kafka"
 exit 1
 

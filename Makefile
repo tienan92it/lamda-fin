@@ -289,7 +289,7 @@ diagnose-kafka:
 	@echo "===================="
 	@echo ""
 	@echo "1. Container Status:"
-	@docker-compose ps kafka kafka-controller
+	@docker-compose ps kafka
 	@echo ""
 	@echo "2. Kafka Logs (last 20 lines):"
 	@docker-compose logs --tail=20 kafka
@@ -306,8 +306,8 @@ diagnose-kafka:
 fix-kafka:
 	@echo "🔧 Attempting to fix Kafka connection issues..."
 	@echo ""
-	@echo "Step 1: Restarting Kafka services..."
-	@docker-compose restart kafka-controller kafka
+	@echo "Step 1: Restarting Kafka service..."
+	@docker-compose restart kafka
 	@echo ""
 	@echo "Step 2: Waiting 15 seconds for startup..."
 	@sleep 15

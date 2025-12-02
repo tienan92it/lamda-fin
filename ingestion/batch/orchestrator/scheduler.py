@@ -1,6 +1,6 @@
 """
 Job scheduler for batch data processing.
-Uses APScheduler to orchestrate batch jobs.
+Uses APScheduler to orchestrate batch jobs for Binance Spot Crypto data.
 """
 
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -10,8 +10,6 @@ from common.config import settings
 from common.logger import setup_logger
 
 # Import job modules
-from ingestion.batch.collectors.historical_data_collector import HistoricalDataCollector
-from ingestion.batch.collectors.market_data_collector import AlphaVantageCollector
 from processing.batch_layer.jobs.daily_aggregation_job import DailyAggregationJob
 from processing.batch_layer.jobs.technical_indicators_job import TechnicalIndicatorsJob
 from processing.batch_layer.jobs.data_quality_job import DataQualityJob
@@ -22,13 +20,12 @@ logger = setup_logger(__name__)
 
 
 class JobScheduler:
-    """Manages scheduled batch jobs."""
+    """Manages scheduled batch jobs for Binance Spot Crypto data pipeline."""
     
     def __init__(self):
         """Initialize the scheduler."""
         self.scheduler = BlockingScheduler()
-        self.tickers = settings.ticker_list
-        logger.info("Job scheduler initialized")
+        logger.info("Job scheduler initialized for Binance Spot Crypto")
     
     def job_wrapper(self, job_name: str, job_func):
         """
@@ -56,26 +53,10 @@ class JobScheduler:
                 'error': str(e)
             })
     
-    def collect_historical_data(self):
-        """Job to collect historical data from Yahoo Finance."""
-        collector = HistoricalDataCollector()
-        collector.run_collection()
-    
-    def collect_market_data(self):
-        """Job to collect market data from Alpha Vantage."""
-        if not settings.alpha_vantage_api_key or settings.alpha_vantage_api_key == "T7XXGRQPJJXNNM8O":
-            logger.warning("Alpha Vantage API key not configured, skipping market data collection")
-            return
-        
-        collector = AlphaVantageCollector()
-        for ticker in self.tickers:
-            try:
-                collector.run_collection(ticker)
-            except Exception as e:
-                logger.error(f"Failed to collect market data for {ticker}", extra={
-                    'ticker': ticker,
-                    'error': str(e)
-                })
+    def update_crypto_spot_data(self):
+        """Job to update crypto spot daily klines from Binance Vision."""
+        job = CryptoSpotDailyJob()
+        job.run()
     
     def run_daily_aggregation(self):
         """Job to aggregate price data into daily candles."""
@@ -97,74 +78,52 @@ class JobScheduler:
         job = DataQualityJob()
         job.run()
     
-    def update_crypto_spot_data(self):
-        """Job to update crypto spot daily klines."""
-        job = CryptoSpotDailyJob()
-        job.run()
-    
     def add_jobs(self):
         """Add all scheduled jobs."""
         
-        # Historical data collection - every day at 6 PM (after market close)
+        # Crypto spot data update - every day at 1 AM UTC
+        # (Binance Vision data becomes available ~midnight UTC for previous day)
         self.scheduler.add_job(
-            func=lambda: self.job_wrapper('collect_historical_data', self.collect_historical_data),
-            trigger=CronTrigger(hour=18, minute=0),
-            id='collect_historical_data',
-            name='Collect Historical Data',
+            func=lambda: self.job_wrapper('crypto_spot_update', self.update_crypto_spot_data),
+            trigger=CronTrigger(hour=1, minute=0),
+            id='crypto_spot_update',
+            name='Update Crypto Spot Data (Binance Vision)',
             replace_existing=True
         )
         
-        # Market data collection - every day at 7 PM
-        self.scheduler.add_job(
-            func=lambda: self.job_wrapper('collect_market_data', self.collect_market_data),
-            trigger=CronTrigger(hour=19, minute=0),
-            id='collect_market_data',
-            name='Collect Market Data (Alpha Vantage)',
-            replace_existing=True
-        )
-        
-        # Daily aggregation - every day at 8 PM
+        # Daily aggregation - every day at 2 AM UTC
         self.scheduler.add_job(
             func=lambda: self.job_wrapper('daily_aggregation', self.run_daily_aggregation),
-            trigger=CronTrigger(hour=20, minute=0),
+            trigger=CronTrigger(hour=2, minute=0),
             id='daily_aggregation',
             name='Daily Aggregation',
             replace_existing=True
         )
         
-        # Technical indicators - every day at 8:30 PM
+        # Technical indicators - every day at 2:30 AM UTC
         self.scheduler.add_job(
             func=lambda: self.job_wrapper('technical_indicators', self.calculate_technical_indicators),
-            trigger=CronTrigger(hour=20, minute=30),
+            trigger=CronTrigger(hour=2, minute=30),
             id='technical_indicators',
             name='Calculate Technical Indicators',
             replace_existing=True
         )
         
-        # ML features - every day at 9 PM
+        # ML features - every day at 3 AM UTC
         self.scheduler.add_job(
             func=lambda: self.job_wrapper('ml_features', self.build_ml_features),
-            trigger=CronTrigger(hour=21, minute=0),
+            trigger=CronTrigger(hour=3, minute=0),
             id='ml_features',
             name='Build ML Features',
             replace_existing=True
         )
         
-        # Data quality checks - every day at 10 PM
+        # Data quality checks - every day at 4 AM UTC
         self.scheduler.add_job(
             func=lambda: self.job_wrapper('data_quality', self.run_data_quality_checks),
-            trigger=CronTrigger(hour=22, minute=0),
+            trigger=CronTrigger(hour=4, minute=0),
             id='data_quality',
             name='Data Quality Checks',
-            replace_existing=True
-        )
-        
-        # Crypto spot data update - every day at 1 AM UTC (Binance data available ~midnight UTC)
-        self.scheduler.add_job(
-            func=lambda: self.job_wrapper('crypto_spot_update', self.update_crypto_spot_data),
-            trigger=CronTrigger(hour=1, minute=0),
-            id='crypto_spot_update',
-            name='Update Crypto Spot Data',
             replace_existing=True
         )
         
@@ -187,7 +146,7 @@ class JobScheduler:
         self.add_jobs()
         self.print_jobs()
         
-        logger.info("Starting job scheduler")
+        logger.info("Starting job scheduler for Binance Spot Crypto")
         try:
             self.scheduler.start()
         except (KeyboardInterrupt, SystemExit):
@@ -205,4 +164,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

@@ -1,11 +1,11 @@
 """
 Configuration management using Pydantic settings.
 Loads configuration from environment variables with sensible defaults.
+Focused on Binance Spot Crypto data pipeline.
 """
 
 from pydantic_settings import BaseSettings
 from typing import List
-import os
 
 
 class Settings(BaseSettings):
@@ -22,33 +22,25 @@ class Settings(BaseSettings):
     postgres_password: str = "postgres"
     postgres_db: str = "trading"
     
-    # Kafka
+    # Kafka Topics
     kafka_bootstrap_servers: str = "localhost:9092"
     kafka_price_topic: str = "price-streaming"
-    kafka_order_topic: str = "order-flow"
+    kafka_spot_trades_topic: str = "spot-trades-stream"
+    kafka_spot_orderbook_topic: str = "spot-orderbook-stream"
     kafka_events_topic: str = "market-events"
     
-    # MinIO
+    # MinIO (Data Lake)
     minio_endpoint: str = "localhost:9000"
     minio_access_key: str = "minioadmin"
     minio_secret_key: str = "minioadmin"
     minio_bucket: str = "trading-data-lake"
     minio_secure: bool = False
     
-    # API Keys
-    alpha_vantage_api_key: str = "T7XXGRQPJJXNNM8O"
-    yahoo_finance_enabled: bool = True
-    
-    # Trading Configuration
-    default_tickers: str = "AAPL,GOOGL,MSFT,AMZN,TSLA"
-    price_fetch_interval_seconds: int = 60
-    
-    # Crypto Configuration
-    crypto_symbols: str = "BTCUSDT,ETHUSDT,BNBUSDT"
-    # Top 10 cryptocurrencies by market cap (spot trading pairs)
+    # Binance Spot Crypto Configuration
+    # Top cryptocurrencies by market cap (spot trading pairs)
     crypto_spot_symbols: str = "BTCUSDT,ETHUSDT,XRPUSDT,BNBUSDT,SOLUSDT,TRXUSDT,DOGEUSDT,ADAUSDT,USDTUSD"
     binance_base_url: str = "https://data.binance.vision/data"
-    crypto_enabled: bool = True
+    binance_ws_url: str = "wss://stream.binance.com:9443/ws"
     
     # Stream Processing
     stream_window_size_seconds: int = 60
@@ -60,16 +52,6 @@ class Settings(BaseSettings):
     def database_url(self) -> str:
         """Get SQLAlchemy database URL."""
         return f"postgresql://{self.postgres_user}:{self.postgres_password}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
-    
-    @property
-    def ticker_list(self) -> List[str]:
-        """Get list of tickers from comma-separated string."""
-        return [ticker.strip() for ticker in self.default_tickers.split(",")]
-    
-    @property
-    def crypto_list(self) -> List[str]:
-        """Get list of crypto symbols from comma-separated string."""
-        return [symbol.strip() for symbol in self.crypto_symbols.split(",")]
     
     @property
     def crypto_spot_list(self) -> List[str]:

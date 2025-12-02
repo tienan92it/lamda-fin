@@ -1,7 +1,7 @@
 .PHONY: help build up down restart logs clean init-db test
 
 help:
-	@echo "Lambda Trading Data Platform - Makefile Commands"
+	@echo "Lambda Trading Data Platform - Binance Spot Crypto"
 	@echo ""
 	@echo "Infrastructure:"
 	@echo "  make build       - Build Docker images"
@@ -15,58 +15,51 @@ help:
 	@echo "  make init-db     - Initialize database schemas"
 	@echo "  make db-shell    - Connect to TimescaleDB shell"
 	@echo ""
-	@echo "Data Collection (Futures):"
-	@echo "  make producer-sim     - Start price producer (simulated)"
-	@echo "  make producer-binance - Start Binance Futures price (WebSocket, BTCUSDT)"
-	@echo "  make producer-trades  - Start Binance Futures trades stream"
-	@echo "  make producer-orderbook - Start Binance Futures order book stream"
+	@echo "Spot Crypto Streaming (Real-time):"
+	@echo "  make producer-spot-ticker      - BTCUSDT price every second"
+	@echo "  make producer-spot-ticker-multi - All symbols price every second"
+	@echo "  make producer-spot-price       - BTCUSDT 1m klines"
+	@echo "  make producer-spot-price-multi - All symbols 1m klines"
+	@echo "  make producer-spot-trades      - BTCUSDT trades stream"
+	@echo "  make producer-spot-trades-multi - All symbols trades"
+	@echo "  make producer-spot-orderbook   - BTCUSDT orderbook"
+	@echo "  make producer-spot-orderbook-multi - All symbols orderbook"
 	@echo ""
-	@echo "Data Collection (Spot):"
-	@echo "  make producer-spot    - Start Binance SPOT price (single symbol)"
-	@echo "  make producer-spot-multi - Start SPOT price for all symbols"
-	@echo "  make producer-spot-trades - Start SPOT trades stream"
-	@echo "  make producer-spot-trades-multi - Start SPOT trades for all symbols"
-	@echo "  make producer-spot-orderbook - Start SPOT orderbook stream"
-	@echo "  make producer-spot-orderbook-multi - Start SPOT orderbook for all symbols"
+	@echo "Spot Crypto Consumers:"
+	@echo "  make consumer-spot-ticker      - Process ticker updates"
+	@echo "  make consumer-spot-trades      - Process trades (order flow)"
+	@echo "  make consumer-spot-orderbook   - Process orderbook snapshots"
+	@echo "  make consumer-analytics        - Real-time aggregations"
 	@echo ""
-	@echo "Consumers:"
-	@echo "  make consumer-price   - Start price consumer (all sources)"
-	@echo "  make consumer-analytics - Start analytics consumer"
-	@echo "  make consumer-trades  - Start trades consumer (order flow)"
-	@echo "  make consumer-orderbook - Start order book consumer"
-	@echo ""
-	@echo "Batch Collection:"
-	@echo "  make collect-historical - Collect stock data (Alpha Vantage)"
-	@echo "  make collect-crypto   - Collect crypto futures data (Binance)"
-	@echo "  make collect-crypto-spot - Collect crypto spot data (30 days)"
+	@echo "Batch Data Collection:"
+	@echo "  make collect-crypto-spot       - Collect 30 days spot data"
 	@echo "  make collect-crypto-spot-historical - Collect 1 year spot data"
-	@echo "  make collect-crypto-spot-update - Incremental spot data update"
-	@echo "  make scheduler        - Start job scheduler"
+	@echo "  make collect-crypto-spot-update - Incremental update"
+	@echo "  make job-crypto-spot           - Run daily update job"
+	@echo "  make scheduler                 - Start job scheduler"
 	@echo ""
-	@echo "Processing:"
+	@echo "Processing Jobs:"
 	@echo "  make job-aggregation  - Run daily aggregation"
 	@echo "  make job-indicators   - Calculate technical indicators"
 	@echo "  make job-features     - Build ML features"
 	@echo "  make job-quality      - Run data quality checks"
 	@echo ""
-	@echo "Testing:"
+	@echo "Testing & Development:"
 	@echo "  make test        - Run all tests"
 	@echo "  make test-unit   - Run unit tests"
-	@echo ""
-	@echo "Development:"
 	@echo "  make shell       - Open Python shell in container"
 	@echo ""
 	@echo "Monitoring:"
-	@echo "  make monitor-kafka   - Kafka health check + open dashboard"
-	@echo "  make monitor-metrics - Check Prometheus metrics"
+	@echo "  make monitor-kafka   - Kafka health check"
 	@echo "  make monitor-flow    - Data flow statistics"
+	@echo "  make check-health    - Check all services health"
 	@echo ""
 	@echo "Troubleshooting:"
 	@echo "  make wait-kafka      - Wait for Kafka to be ready"
-	@echo "  make check-health    - Check health of all services"
 	@echo "  make diagnose-kafka  - Detailed Kafka diagnostics"
-	@echo "  make fix-kafka       - Attempt to fix Kafka connection issues"
+	@echo "  make fix-kafka       - Attempt to fix Kafka issues"
 
+# Infrastructure
 build:
 	docker-compose build
 
@@ -94,6 +87,7 @@ clean:
 	docker-compose down -v
 	docker system prune -f
 
+# Database
 init-db:
 	docker-compose exec fastapi python -m storage.config.storage_config
 	@echo "Database initialized successfully"
@@ -101,77 +95,24 @@ init-db:
 db-shell:
 	docker-compose exec timescaledb psql -U postgres -d trading
 
-producer-sim:
-	docker-compose exec fastapi python -m ingestion.streaming.producers.price_producer --simulated
+db-cleanup:
+	@echo "🧹 Cleaning up stock and futures data from database..."
+	@echo "Keeping only Binance Spot Crypto data"
+	docker-compose exec timescaledb psql -U postgres -d trading -f /app/storage/migrations/006_cleanup_stock_and_futures_data.sql
+	@echo "✅ Database cleanup complete!"
 
-producer-real:
-	docker-compose exec fastapi python -m ingestion.streaming.producers.price_producer
+db-status:
+	@echo "📊 Database Status"
+	@docker-compose exec timescaledb psql -U postgres -d trading -c "SELECT 'Tickers' as table_name, asset_type, industry, COUNT(*) as count FROM tickers GROUP BY asset_type, industry ORDER BY asset_type, industry;"
+	@docker-compose exec timescaledb psql -U postgres -d trading -c "SELECT 'Daily Candles' as table_name, COUNT(*) as count FROM daily_candles;"
+	@docker-compose exec timescaledb psql -U postgres -d trading -c "SELECT 'Price Ticks' as table_name, COUNT(*) as count FROM price_ticks;"
+	@docker-compose exec timescaledb psql -U postgres -d trading -c "SELECT 'Trades' as table_name, COUNT(*) as count FROM trades;"
 
-consumer-price:
-	docker-compose exec fastapi python -m processing.speed_layer.consumers.price_consumer
+# ============================================
+# SPOT CRYPTO PRODUCERS (Binance WebSocket)
+# ============================================
 
-consumer-analytics:
-	docker-compose exec fastapi python -m processing.speed_layer.consumers.analytics_consumer
-
-consumer-trades:
-	@echo "Starting trades consumer (processes real-time trade executions)"
-	docker-compose exec fastapi python -m processing.speed_layer.consumers.trades_consumer
-
-consumer-orderbook:
-	@echo "Starting order book consumer (processes market depth updates)"
-	docker-compose exec fastapi python -m processing.speed_layer.consumers.orderbook_consumer
-
-# Spot Consumers
-consumer-spot-ticker:
-	@echo "Starting spot ticker consumer (1-second price updates)"
-	docker-compose exec fastapi python -m processing.speed_layer.consumers.spot_ticker_consumer
-
-consumer-spot-trades:
-	@echo "Starting spot trades consumer (order flow analysis)"
-	docker-compose exec fastapi python -m processing.speed_layer.consumers.spot_trades_consumer
-
-consumer-spot-orderbook:
-	@echo "Starting spot orderbook consumer (market depth snapshots)"
-	docker-compose exec fastapi python -m processing.speed_layer.consumers.spot_orderbook_consumer
-
-producer-trades:
-	@echo "Starting Binance trades producer (WebSocket stream)"
-	docker-compose exec fastapi python -m ingestion.streaming.producers.trades_producer BTCUSDT
-
-producer-orderbook:
-	@echo "Starting Binance order book producer (WebSocket stream, 20 levels)"
-	docker-compose exec fastapi python -m ingestion.streaming.producers.orderbook_producer BTCUSDT 20
-
-producer-binance:
-	@echo "Starting Binance LIVE price producer (WebSocket 1m klines)"
-	@echo "This replaces simulated data with real BTCUSDT prices from Binance Futures"
-	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_price_producer BTCUSDT 1m
-
-producer-spot:
-	@echo "Starting Binance SPOT price producer (WebSocket 1m klines)"
-	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_price_producer BTCUSDT 1m
-
-producer-spot-multi:
-	@echo "Starting Binance SPOT multi-symbol price producer (all spot symbols)"
-	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_price_producer multi 1m db
-
-producer-spot-trades:
-	@echo "Starting Binance SPOT trades producer (WebSocket stream)"
-	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_trades_producer BTCUSDT
-
-producer-spot-trades-multi:
-	@echo "Starting Binance SPOT multi-symbol trades producer"
-	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_trades_producer multi db
-
-producer-spot-orderbook:
-	@echo "Starting Binance SPOT orderbook producer (20 levels)"
-	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_orderbook_producer BTCUSDT 20
-
-producer-spot-orderbook-multi:
-	@echo "Starting Binance SPOT multi-symbol orderbook producer"
-	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_orderbook_producer multi 20 db
-
-# Spot Ticker Streaming (1-second updates)
+# Ticker Stream (1-second price updates)
 producer-spot-ticker:
 	@echo "Starting Binance SPOT ticker producer (price updates every second)"
 	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_ticker_producer BTCUSDT
@@ -184,24 +125,56 @@ producer-spot-ticker-all:
 	@echo "Starting Binance SPOT all-tickers producer (filtered by database)"
 	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_ticker_producer all db
 
-collect-historical:
-	@echo "Collecting historical data from Alpha Vantage (5 tickers = ~1 minute with delays)"
-	@echo "Note: Free tier allows 5 calls/minute, 25 calls/day"
-	docker-compose exec fastapi python -m ingestion.batch.collectors.historical_data_collector --skip-company-info
+# Price/Kline Stream (1-minute candles)
+producer-spot-price:
+	@echo "Starting Binance SPOT price producer (WebSocket 1m klines)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_price_producer BTCUSDT 1m
 
-collect-historical-full:
-	@echo "Collecting historical data WITH company info (10 API calls for 5 tickers)"
-	@echo "This will take ~2 minutes and use 10 of your 25 daily API calls"
-	docker-compose exec fastapi python -m ingestion.batch.collectors.historical_data_collector
+producer-spot-price-multi:
+	@echo "Starting Binance SPOT multi-symbol price producer (all spot symbols)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_price_producer multi 1m db
 
-collect-crypto:
-	@echo "Collecting crypto data from Binance Vision (FREE, no API key needed)"
-	@echo "Default: BTCUSDT 1d interval, last 30 days"
-	docker-compose exec fastapi python -m ingestion.batch.collectors.binance_collector BTCUSDT 1d 30
+# Trades Stream
+producer-spot-trades:
+	@echo "Starting Binance SPOT trades producer (WebSocket stream)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_trades_producer BTCUSDT
 
-collect-crypto-intraday:
-	@echo "Collecting crypto intraday data (5-minute klines, last 3 days)"
-	docker-compose exec fastapi python -m ingestion.batch.collectors.crypto_intraday_collector 5m 3
+producer-spot-trades-multi:
+	@echo "Starting Binance SPOT multi-symbol trades producer"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_trades_producer multi db
+
+# Orderbook Stream
+producer-spot-orderbook:
+	@echo "Starting Binance SPOT orderbook producer (20 levels)"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_orderbook_producer BTCUSDT 20
+
+producer-spot-orderbook-multi:
+	@echo "Starting Binance SPOT multi-symbol orderbook producer"
+	docker-compose exec fastapi python -m ingestion.streaming.producers.binance_spot_orderbook_producer multi 20 db
+
+# ============================================
+# SPOT CRYPTO CONSUMERS
+# ============================================
+
+consumer-spot-ticker:
+	@echo "Starting spot ticker consumer (1-second price updates)"
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.spot_ticker_consumer
+
+consumer-spot-trades:
+	@echo "Starting spot trades consumer (order flow analysis)"
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.spot_trades_consumer
+
+consumer-spot-orderbook:
+	@echo "Starting spot orderbook consumer (market depth snapshots)"
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.spot_orderbook_consumer
+
+consumer-analytics:
+	@echo "Starting analytics consumer (real-time aggregations)"
+	docker-compose exec fastapi python -m processing.speed_layer.consumers.analytics_consumer
+
+# ============================================
+# BATCH DATA COLLECTION (Binance Vision)
+# ============================================
 
 collect-crypto-spot:
 	@echo "Collecting crypto spot data from Binance Vision (FREE)"
@@ -220,6 +193,10 @@ job-crypto-spot:
 	@echo "Running crypto spot daily job"
 	docker-compose exec fastapi python -m processing.batch_layer.jobs.crypto_spot_daily_job
 
+# ============================================
+# BATCH PROCESSING JOBS
+# ============================================
+
 scheduler:
 	docker-compose exec fastapi python -m ingestion.batch.orchestrator.scheduler
 
@@ -235,6 +212,10 @@ job-features:
 job-quality:
 	docker-compose exec fastapi python -m processing.batch_layer.jobs.data_quality_job
 
+# ============================================
+# TESTING
+# ============================================
+
 test:
 	docker-compose exec fastapi pytest tests/ -v
 
@@ -244,7 +225,10 @@ test-unit:
 shell:
 	docker-compose exec fastapi python
 
-# Monitoring
+# ============================================
+# MONITORING
+# ============================================
+
 monitor-kafka:
 	@echo "Opening Kafka monitoring dashboard..."
 	@echo "URL: http://localhost:3000/d/kafka-monitoring"
@@ -258,27 +242,25 @@ monitor-kafka:
 	@echo "Consumer Groups:"
 	@docker-compose exec kafka kafka-consumer-groups --bootstrap-server localhost:9092 --list
 
-monitor-metrics:
-	@echo "Checking Prometheus metrics..."
-	@curl -s http://localhost:9308/metrics | grep kafka_brokers || echo "Kafka Exporter not responding"
-	@echo ""
-	@echo "Prometheus targets:"
-	@curl -s http://localhost:9090/api/v1/targets 2>/dev/null | python -m json.tool | grep -A 2 "kafka" || echo "Check http://localhost:9090"
-
 monitor-flow:
 	@echo "📊 Data Flow (Last 5 minutes):"
 	@docker-compose exec timescaledb psql -U postgres -d trading -c "SELECT 'Price Ticks' as type, COUNT(*) FROM price_ticks WHERE timestamp >= NOW() - INTERVAL '5 minutes' UNION ALL SELECT 'Trades', COUNT(*) FROM trades WHERE timestamp >= NOW() - INTERVAL '5 minutes' UNION ALL SELECT 'Order Book', COUNT(*) FROM orderbook_snapshots WHERE timestamp >= NOW() - INTERVAL '5 minutes';"
 
-# Crypto Real-time Streaming
-stream-crypto-all:
-	@echo "Starting all crypto streams for BTCUSDT (4 terminals needed)"
+# Quick start for streaming all spot data
+stream-spot-all:
+	@echo "Starting all spot crypto streams for configured symbols"
 	@echo "Run these in separate terminals:"
-	@echo "  Terminal 1: make producer-trades"
-	@echo "  Terminal 2: make producer-orderbook"
-	@echo "  Terminal 3: make consumer-trades"
-	@echo "  Terminal 4: make consumer-orderbook"
+	@echo "  Terminal 1: make producer-spot-ticker-multi"
+	@echo "  Terminal 2: make producer-spot-trades-multi"
+	@echo "  Terminal 3: make producer-spot-orderbook-multi"
+	@echo "  Terminal 4: make consumer-spot-ticker"
+	@echo "  Terminal 5: make consumer-spot-trades"
+	@echo "  Terminal 6: make consumer-spot-orderbook"
 
-# Troubleshooting
+# ============================================
+# TROUBLESHOOTING
+# ============================================
+
 wait-kafka:
 	@echo "⏳ Waiting for Kafka to be ready..."
 	@./scripts/wait_for_kafka.sh
@@ -334,4 +316,3 @@ fix-kafka:
 	@$(MAKE) wait-kafka
 	@echo ""
 	@echo "✅ Fix complete! Try your producers/consumers again."
-

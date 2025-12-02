@@ -98,6 +98,7 @@ services:
     volumes:
       - timescaledb-data:/var/lib/postgresql/data
       - ./storage/schemas:/docker-entrypoint-initdb.d
+      - ./storage/migrations:/app/storage/migrations
     networks:
       - lambda-network
     healthcheck:

@@ -389,11 +389,13 @@ class MedallionParquetManager:
                 'record_count': str(len(df))
             }
             if metadata:
-                custom_metadata.update(metadata)
+                # Convert all metadata values to strings
+                custom_metadata.update({k: str(v) for k, v in metadata.items()})
             
             existing_metadata = table.schema.metadata or {}
             merged_metadata = {
-                **{k.decode() if isinstance(k, bytes) else k: v.decode() if isinstance(v, bytes) else v 
+                **{k.decode() if isinstance(k, bytes) else str(k): 
+                   v.decode() if isinstance(v, bytes) else str(v) 
                    for k, v in existing_metadata.items()},
                 **custom_metadata
             }

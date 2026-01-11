@@ -91,12 +91,15 @@ class CryptoSpotDailyJob:
             logger.error(f"Failed to get missing dates for {ticker}: {e}")
             return []
     
-    def run(self, lookback_days: int = 3) -> None:
+    def run(self, lookback_days: int = 3) -> dict:
         """
         Run the daily update job.
         
         Args:
             lookback_days: Number of days to check for missing data
+            
+        Returns:
+            Dict with job results
         """
         start_time = datetime.now()
         logger.info("Starting crypto spot daily job", extra={
@@ -107,7 +110,13 @@ class CryptoSpotDailyJob:
         
         if not tickers:
             logger.warning("No spot crypto tickers found")
-            return
+            return {
+                'status': 'warning',
+                'message': 'No spot crypto tickers found',
+                'tickers_processed': 0,
+                'records_updated': 0,
+                'records_failed': 0
+            }
         
         total_updated = 0
         total_failed = 0
@@ -150,6 +159,14 @@ class CryptoSpotDailyJob:
             'records_updated': total_updated,
             'records_failed': total_failed
         })
+        
+        return {
+            'status': 'success',
+            'duration_seconds': duration,
+            'tickers_processed': len(tickers),
+            'records_updated': total_updated,
+            'records_failed': total_failed
+        }
 
 
 def main():

@@ -19,7 +19,7 @@ class TechnicalIndicatorsJob:
     
     def __init__(self):
         """Initialize the indicators job."""
-        self.tickers = settings.ticker_list
+        self.tickers = settings.crypto_spot_list
         logger.info("Technical indicators job initialized")
     
     def fetch_price_data(
@@ -317,16 +317,22 @@ class TechnicalIndicatorsJob:
                 'error': str(e)
             })
     
-    def run(self, tickers: Optional[List[str]] = None) -> None:
+    def run(self, tickers: Optional[List[str]] = None) -> dict:
         """
         Run technical indicators job.
         
         Args:
             tickers: List of tickers to process
+            
+        Returns:
+            Dict with job results
         """
         tickers = tickers or self.tickers
         
         logger.info(f"Starting technical indicators job for {len(tickers)} tickers")
+        
+        successful = 0
+        failed = 0
         
         for ticker in tickers:
             try:
@@ -334,6 +340,7 @@ class TechnicalIndicatorsJob:
                 df = self.fetch_price_data(ticker, lookback_days=250)
                 
                 if df.empty:
+                    failed += 1
                     continue
                 
                 # Calculate indicators
@@ -341,15 +348,27 @@ class TechnicalIndicatorsJob:
                 
                 # Save to warehouse
                 self.save_to_warehouse(df, ticker)
+                successful += 1
                 
             except Exception as e:
+                failed += 1
                 logger.error(f"Failed to process {ticker}", extra={
                     'ticker': ticker,
                     'error': str(e)
                 })
                 continue
         
-        logger.info("Technical indicators job completed")
+        logger.info("Technical indicators job completed", extra={
+            'successful': successful,
+            'failed': failed
+        })
+        
+        return {
+            'status': 'success',
+            'tickers_processed': successful,
+            'tickers_failed': failed,
+            'total': len(tickers)
+        }
 
 
 if __name__ == "__main__":

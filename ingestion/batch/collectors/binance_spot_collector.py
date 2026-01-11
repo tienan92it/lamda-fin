@@ -2,6 +2,10 @@
 Binance Vision Spot data collector for cryptocurrency spot data.
 Downloads historical kline (candlestick) data from Binance public data repository.
 Source: https://data.binance.vision/
+
+Uses Medallion Architecture:
+- Raw data is written to Bronze layer (MinIO)
+- Also saved to warehouse for backward compatibility
 """
 
 import requests
@@ -15,6 +19,7 @@ from common.config import settings
 from common.logger import setup_logger
 from common.utils.parquet_utils import parquet_manager
 from common.utils.db_utils import db_manager
+from common.medallion.layer_manager import MedallionLayer, medallion_manager
 
 logger = setup_logger(__name__)
 
@@ -190,7 +195,7 @@ class BinanceSpotCollector:
         data_type: str = "crypto_spot_klines"
     ) -> None:
         """
-        Save kline data to data lake.
+        Save kline data to data lake (Bronze layer - Medallion Architecture).
         
         Args:
             df: DataFrame with kline data
@@ -201,20 +206,28 @@ class BinanceSpotCollector:
             return
         
         try:
-            path = parquet_manager.write_dataframe(
+            # Write to Bronze layer using Medallion architecture
+            path = medallion_manager.write_dataframe(
                 df=df,
+                layer=MedallionLayer.BRONZE,
+                source="binance",
+                data_type=f"spot/{data_type}",
                 ticker=symbol,
-                data_type=data_type,
-                timestamp=datetime.now()
+                timestamp=datetime.now(),
+                metadata={
+                    'market_type': self.market_type,
+                    'data_source': 'binance_vision'
+                }
             )
-            logger.info(f"Saved crypto spot data to data lake", extra={
+            logger.info(f"Saved crypto spot data to Bronze layer", extra={
                 'symbol': symbol,
                 'data_type': data_type,
                 'path': path,
-                'rows': len(df)
+                'rows': len(df),
+                'layer': 'bronze'
             })
         except Exception as e:
-            logger.error(f"Failed to save spot data to data lake", extra={
+            logger.error(f"Failed to save spot data to Bronze layer", extra={
                 'symbol': symbol,
                 'error': str(e)
             })
@@ -389,10 +402,10 @@ class BinanceSpotCollector:
                     # Transform data
                     df = self.transform_klines_to_candles(df, interval)
                     
-                    # Save to data lake
-                    self.save_to_data_lake(df, symbol, f"binance_spot_{interval}")
+                    # Save raw data to Bronze layer (Medallion Architecture)
+                    self.save_to_data_lake(df, symbol, f"klines/{interval}")
                     
-                    # Save to appropriate storage based on interval
+                    # Save to appropriate storage based on interval (backward compatibility)
                     if interval == '1d':
                         self.save_daily_to_warehouse(df)
                     else:
